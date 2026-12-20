@@ -1,7 +1,8 @@
-import { buildStations } from '../../sampleData';
+import { buildProperties, buildStations } from '../../sampleData';
 import type { ScenarioGeography } from '../../schema';
-import { stationTypeSchema } from '../../schema';
+import { propertySeedSchema, stationTypeSchema } from '../../schema';
 import type { GameScenario, RouteEdge } from '../../types';
+import propertyTable from './properties.tsv?raw';
 import stopTable from './stops.tsv?raw';
 import squareTable from './squares.tsv?raw';
 import transferTable from './transfers.tsv?raw';
@@ -128,6 +129,25 @@ for (const { stops } of lineSections) {
 for (const t of transfers) connect(t.fromStationId, t.toStationId);
 const routes = [...edges.values()];
 
+// 物件は商圏単位のマスに置く。数値はゲーム上の仮定で、初期所有者はいない。
+const properties = buildProperties(
+  rows(propertyTable).map(
+    ([id, stationId, name, category, price, yieldRate, risk, growth, description]) =>
+      propertySeedSchema.parse({
+        id,
+        stationId,
+        name,
+        category,
+        price: Number(price),
+        baseYieldRate: Number(yieldRate),
+        ownerPlayerId: null,
+        riskLevel: Number(risk),
+        growthPotential: Number(growth),
+        description,
+      }),
+  ),
+);
+
 export const tokyoScenario: GameScenario = {
   id: 'tokyo-subway',
   name: '東京地下鉄',
@@ -136,10 +156,10 @@ export const tokyoScenario: GameScenario = {
     id: 'tokyo-subway',
     name: '東京地下鉄',
     regions: [...new Set(seeds.map((s) => s.regionId))].map((id) => ({ id, name: id })),
-    stations: buildStations(seeds, routes, []),
+    stations: buildStations(seeds, routes, properties),
     edges: routes,
   },
-  properties: [],
+  properties,
   economicEvents: [],
   cashEvents: [],
   geography,

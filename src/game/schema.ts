@@ -57,6 +57,9 @@ export const propertySchema = z.object({
   description: z.string(),
 });
 
+/** 編集データの物件。basePrice は組み立て時に導出する(types.ts の PropertySeed と対応) */
+export const propertySeedSchema = propertySchema.omit({ basePrice: true });
+
 export const economicEffectSchema = z.object({
   target: z.discriminatedUnion('type', [
     z.object({ type: z.literal('region'), id: z.string().min(1) }),

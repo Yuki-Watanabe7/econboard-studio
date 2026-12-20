@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { propertyCandidateIds } from '../data/tokyo/scenario';
+import { createInitialState, INITIAL_CASH } from '../initialState';
+import { DESTINATION_REWARD, resolveDestinationArrival } from '../rules/destination';
+import { updatePlayer } from '../rules/helpers';
+import { buyProperty } from '../rules/property';
+import {
+  fluctuatePropertyPrices,
+  GROWTH_DRIFT,
+  minPropertyPrice,
+} from '../rules/propertyValuation';
+import { settleYear } from '../rules/settlement';
+import { getScenario } from '../scenarios';
+import type { GameState, Property, RuleResult } from '../types';
+
+const scenario = getScenario('tokyo-subway');
+const { map, properties } = scenario;
+const stationById = new Map(map.stations.map((s) => [s.id, s]));
+const wardOf = (p: Property) => stationById.get(p.stationId)!.regionId;
+const CENTRAL_WARDS = new Set(['千代田区', '中央区', '港区']);
+
+/** 価格帯。旗艦は初期現金だけでは買えない。 */
+function tierOf({ price }: Property) {
+  if (price <= 1500) return '小口';
+  if (price < 5000) return '中口';
+  if (price <= INITIAL_CASH) return '大口';
+  return '旗艦';
+}
+
+/** 期待年率 = 基礎収益率 + 成長性に応じた年次改定の期待変動率(小数第3位で丸める) */
+function expectedReturn(p: Property) {
+  return Math.round((p.baseYieldRate + GROWTH_DRIFT[p.growthPotential]) * 1000) / 1000;
+}
+
+function mean(values: number[]) {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+function unwrap(result: RuleResult): GameState {
+  if (!result.ok) throw new Error(result.reason);
+  return result.state;
+}
+
+describe('東京地下鉄パイロットの物件', () => {
+  it('物件候補のマスだけに1〜3件を置き、駅の物件一覧と所属駅が一致する', () => {
+    const candidates = new Set(propertyCandidateIds);
+    expect(new Set(properties.map((p) => p.stationId))).toEqual(candidates);
+    for (const station of map.stations) {
+      const own = properties.filter((p) => p.stationId === station.id).map((p) => p.id);
+      expect(station.propertyIds).toEqual(own);
+      if (candidates.has(station.id)) {
+        expect(own.length).toBeGreaterThanOrEqual(1);
+        expect(own.length).toBeLessThanOrEqual(3);
+      } else {
+        expect(own).toEqual([]);
+      }
+    }
+    // 物件 ID はマス ID で始め、同じ ID・同じ名称を2か所に置かない。
+    for (const p of properties) expect(p.id.startsWith(`${p.stationId}-`)).toBe(true);
+    expect(new Set(properties.map((p) => p.id)).size).toBe(properties.length);
+    expect(new Set(properties.map((p) => p.name)).size).toBe(properties.length);
+  });
+
+  it('統合駅群には構成駅ごとではなくマスに1組だけ物件を置く', () => {
+    const memberOnly = scenario
+      .geography!.stations.filter((s) => s.id !== s.gameStationId)
+      .map((s) => s.id);
+    expect(memberOnly).toContain('M19');
+    expect(properties.filter((p) => memberOnly.includes(p.stationId))).toEqual([]);
+    expect(stationById.get('C12')!.propertyIds).toEqual(['C12-teishoku', 'C12-sports']);
+  });
+
+  it('初期所有者はなく、価格・収益率・リスク・成長性が設計の範囲にある', () => {
+    for (const p of properties) {
+      expect(p.ownerPlayerId).toBeNull();
+      expect(p.basePrice).toBe(p.price);
+      expect(p.price % 100).toBe(0);
+      expect(p.price).toBeGreaterThanOrEqual(500);
+      // 最も高い物件も、初期現金に目的地報酬3回分を足せば届く。
+      expect(p.price).toBeLessThanOrEqual(INITIAL_CASH + 3 * DESTINATION_REWARD);
+      expect(p.baseYieldRate).toBeGreaterThanOrEqual(0.08);
+      expect(p.baseYieldRate).toBeLessThanOrEqual(0.18);
+      expect(expectedReturn(p)).toBeGreaterThanOrEqual(0.12);
+      expect(expectedReturn(p)).toBeLessThanOrEqual(0.16);
+      expect(p.description.length).toBeGreaterThan(0);
+    }
+    expect(new Set(properties.map((p) => p.category))).toEqual(
+      new Set(['food', 'tourism', 'industry', 'retail', 'tech']),
+    );
+    expect(new Set(properties.map((p) => p.riskLevel))).toEqual(new Set([1, 2, 3]));
+    expect(new Set(properties.map((p) => p.growthPotential))).toEqual(new Set([1, 2, 3]));
+  });
+
+  it('安い物件から始める道と、資金をためて高額物件を買う道がある', () => {
+    const tiers = ['小口', '中口', '大口', '旗艦'].map((tier) =>
+      properties.filter((p) => tierOf(p) === tier),
+    );
+    for (const group of tiers) expect(group.length).toBeGreaterThan(0);
+    // 高い物件ほど収益率は低い。旗艦は一度に大きな資金を投じられることが利点。
+    const yields = tiers.map((group) => mean(group.map((p) => p.baseYieldRate)));
+    for (let i = 1; i < yields.length; i++) expect(yields[i]).toBeLessThan(yields[i - 1]);
+
+    const propertyWards = new Set(properties.map(wardOf));
+    expect(propertyWards).toEqual(new Set(map.regions.map((r) => r.id)));
+    expect(propertyWards.size).toBe(21);
+    // どの区にも小口の物件があり、目的地報酬1回分で買える。
+    expect(Math.max(...tiers[0].map((p) => p.price))).toBeLessThanOrEqual(DESTINATION_REWARD);
+    for (const ward of propertyWards) {
+      expect(
+        tiers[0].some((p) => wardOf(p) === ward),
+        ward,
+      ).toBe(true);
+    }
+    const flagshipWards = new Set(tiers[3].map(wardOf));
+    expect([...flagshipWards].some((w) => !CENTRAL_WARDS.has(w))).toBe(true);
+    expect(tiers[2].filter((p) => !CENTRAL_WARDS.has(wardOf(p))).length).toBeGreaterThan(5);
+  });
+
+  it('都心3区は高額・低利回り、ほかの区は手頃・高利回りに寄り、区ごとに複数の業種がある', () => {
+    const central = properties.filter((p) => CENTRAL_WARDS.has(wardOf(p)));
+    const others = properties.filter((p) => !CENTRAL_WARDS.has(wardOf(p)));
+    expect(mean(central.map((p) => p.price))).toBeGreaterThan(mean(others.map((p) => p.price)));
+    expect(mean(central.map((p) => p.baseYieldRate))).toBeLessThan(
+      mean(others.map((p) => p.baseYieldRate)),
+    );
+    for (const ward of new Set(properties.map(wardOf))) {
+      const own = properties.filter((p) => wardOf(p) === ward);
+      if (own.length >= 2)
+        expect(new Set(own.map((p) => p.category)).size, ward).toBeGreaterThan(1);
+    }
+  });
+
+  it('既存の購入・目的地報酬・年次決算・価格改定でそのまま扱える', () => {
+    let state = createInitialState(2, { scenarioId: scenario.id, startingItemIds: [] });
+    for (const id of ['0', '1']) {
+      state = updatePlayer(state, id, (p) => ({ ...p, currentStationId: 'G11' }));
+    }
+    // 旗艦の百貨店は初期現金では買えず、和菓子店はすぐ買える。
+    expect(buyProperty(state, '0', 'G11-department')).toMatchObject({ ok: false });
+    state = unwrap(buyProperty(state, '1', 'G11-wagashi'));
+    // 目的地報酬で資金をためると旗艦にも手が届く。
+    state = unwrap(
+      resolveDestinationArrival({ ...state, currentDestinationStationId: 'G11' }, '0', () => 0),
+    );
+    expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD);
+    state = unwrap(buyProperty(state, '0', 'G11-department'));
+
+    state = settleYear(state);
+    expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD - 11000 + 1100);
+    expect(state.players[1].cash).toBe(INITIAL_CASH - 1300 + 195);
+    expect(state.players[0].netWorth).toBe(state.players[0].cash + 11000);
+
+    for (const random of [() => 0, () => 0.999999]) {
+      const revalued = fluctuatePropertyPrices(state, random);
+      for (const [i, p] of revalued.properties.entries()) {
+        expect(Number.isInteger(p.price)).toBe(true);
+        expect(p.price).toBeGreaterThanOrEqual(minPropertyPrice(p));
+        expect(p.basePrice).toBe(properties[i].basePrice);
+      }
+    }
+  });
+});
