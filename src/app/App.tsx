@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Client } from 'boardgame.io/react';
+import { scenarioDefinitions } from '../game/data/scenarios';
 import { EconBoardGame } from '../game/game';
 import { GameBoard } from '../components/GameBoard';
 
@@ -10,15 +11,32 @@ import { GameBoard } from '../components/GameBoard';
 export function App() {
   const [numPlayers, setNumPlayers] = useState<number | null>(null);
 
+  const requestedId = new URLSearchParams(window.location.search).get('scenario');
+  const scenario = scenarioDefinitions.find((s) => s.id === requestedId);
+
   const GameClient = useMemo(() => {
     if (numPlayers === null) return null;
     return Client({
-      game: EconBoardGame,
+      game: scenario
+        ? {
+            ...EconBoardGame,
+            setup: (ctx) => EconBoardGame.setup!(ctx, { scenarioId: scenario.id }),
+          }
+        : EconBoardGame,
       board: GameBoard,
       numPlayers,
       debug: false,
     });
-  }, [numPlayers]);
+  }, [numPlayers, scenario]);
+
+  if (requestedId !== null && !scenario) {
+    return (
+      <div className="setup-screen">
+        <p>指定されたシナリオが見つかりません。</p>
+        <a href={window.location.pathname}>通常のゲームを開く</a>
+      </div>
+    );
+  }
 
   if (GameClient === null) {
     return (

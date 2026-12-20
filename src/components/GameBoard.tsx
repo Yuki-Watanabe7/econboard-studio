@@ -1,3 +1,4 @@
+import { getGameScenario } from '../game/scenarios';
 import type { BoardProps } from 'boardgame.io/react';
 import type { GameState } from '../game/types';
 import { MapView } from './MapView';
@@ -45,6 +46,7 @@ export function GameBoard({ G, ctx, moves }: BoardProps<GameState>) {
           {G.gameOver && <GameOverPanel G={G} />}
           <MapView
             map={G.map}
+            geography={getGameScenario(G).geography}
             players={G.players.filter((p) => !p.status.bankrupt)}
             currentPlayerId={currentPlayerId}
             reachableStationIds={G.turnStage === 'awaitingDestination' ? G.reachableStationIds : []}

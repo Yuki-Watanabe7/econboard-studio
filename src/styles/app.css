@@ -559,3 +559,41 @@ input {
   border-radius: 6px;
   padding: 8px;
 }
+
+.geographic-map {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.map-navigation,
+.map-station-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.geographic-map select {
+  max-width: 12em;
+}
+
+.map-viewport {
+  height: clamp(280px, 55vh, 560px);
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--panel-border);
+}
+
+.map-viewport svg,
+.geographic-map details a {
+  display: block;
+}
+
+.geographic-map details a {
+  color: var(--text);
+}
+
+.map-viewport .station-name {
+  font-size: 14px;
+}
