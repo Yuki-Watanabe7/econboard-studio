@@ -57,6 +57,10 @@ export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyList
                 価格 {property.price.toLocaleString()}G <PriceTrend property={property} /> /
                 年間収益 {income.toLocaleString()}G({Math.round(property.baseYieldRate * 100)}%)
               </div>
+              <div className="property-detail">
+                リスク {property.riskLevel} / 成長性 {property.growthPotential}
+                {property.description && ` — ${property.description}`}
+              </div>
               <div className="property-action">
                 {owner ? (
                   <span className="owner-tag" style={{ color: playerColor(owner.id) }}>
