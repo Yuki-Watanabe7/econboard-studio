@@ -79,7 +79,7 @@ npm run format   # Prettier で整形
 | `shop`      | 到着後、現金を払ってアイテムを購入できる(自動効果はなし)                |
 
 - イベント駅への到着(`moveTo`)時、`resolveStationArrival`(`rules/stationEffects.ts`)が
-  イベント定義(`data/events.ts`)から1件を**一様ランダム**に選んで適用します
+  プレイ中のシナリオの経済イベントから1件を**一様ランダム**に選んで適用します
   (乱数は boardgame.io の `random` プラグインを注入。シード固定で再現可能)
 - 発生したイベントは有効期限付きの経済 modifier となり、対象地域/カテゴリの
   収益率・評価額に倍率で効きます(発生ログも `economy` として記録)
@@ -96,7 +96,7 @@ npm run format   # Prettier で整形
 所持金イベント**が1件発生します(`rules/cashEvents.ts`)。経済イベント(倍率で間接的に
 効く)とは別種別・別データとして扱います。
 
-- 到着時、イベント定義(`data/cashEvents.ts`)から1件が**一様ランダム**に選ばれて
+- 到着時、プレイ中のシナリオの所持金イベントから1件が**一様ランダム**に選ばれて
   到着プレイヤーに適用されます(乱数は経済イベントと同じく注入方式。シード固定で再現可能)
 - イベントの効果(`CashEventEffect`)は MVP では1イベント = 単一効果で、次の種類があります
 
@@ -338,11 +338,13 @@ src/
 | CashEvent      | `effect(income / payment / paymentPerProperty / paymentNetWorthRate / incomeToPoorest)` | 到着プレイヤーの現金を直接増減させる(単一効果)            |
 | ItemDefinition | `usableTimings(beforeRoll / afterRoll / afterArrival), effect`                          | 所持側は `PlayerInventoryItem`(`instanceId, itemId`)      |
 
-サンプルデータはすべて**架空都市「エコノポリス」**のものです(駅10・物件22・地域3・経済イベント2・所持金イベント5・アイテム4)。
+既定のシナリオは**架空都市「エコノポリス」**です(駅10・物件22・地域3・経済イベント2・所持金イベント5・アイテム4)。
 
 ### シナリオを指定してゲームを始める
 
-`createInitialState(2, { scenarioId: 'econopolis', gameLengthYears: 1 })` で、登録済みのシナリオを選んで開始できます。boardgame.io の `setup` も第2引数に同じオプションを受け取ります。ID を省略した場合は従来どおりエコノポリスのセントラル駅から始まります。通常の人数選択画面はこの既定値を使います。東京地下鉄を試すには、開発サーバーの `/?scenario=tokyo-subway` を開き、人数を選びます。大手町から出発して197マスを巡り、47マスに置いた架空の物件101件を購入できます。駅の出典・対応表・物件データ・移動の検証結果は[東京地下鉄のデータ記録](src/game/data/tokyo/README.md)を参照してください。
+`createInitialState(2, { scenarioId: 'econopolis', gameLengthYears: 1 })` で、登録済みのシナリオを選んで開始できます。boardgame.io の `setup` も第2引数に同じオプションを受け取ります。ID を省略した場合は従来どおりエコノポリスのセントラル駅から始まります。通常の人数選択画面はこの既定値を使います。
+
+東京地下鉄を試すには、開発サーバーの `/?scenario=tokyo-subway` を開き、人数を選びます。大手町から出発して197マスを巡り、47マスで架空の物件101件を購入できます。イベント駅では東京専用の架空ニュース8件、所持金イベント駅では5件からそれぞれ1件が発生します。駅・物件・イベントの効果と検証結果は[東京地下鉄のデータ記録](src/game/data/tokyo/README.md)を参照してください。
 
 シナリオを追加するときは、マップ・初期物件・開始駅・経済イベント・所持金イベントを ID と表示名を持つ `GameScenario` にまとめ、`src/game/data/scenarios.ts` の一覧に加えます。物件と駅は既存の `buildProperties` と `buildStations` で組み立てます。開始時にマップと物件をプレイごとに複製し、目的地はそのマップの駅から抽選します。到着時と開発用パネルでは、状態に記録した `scenarioId` から同じイベント定義を参照します。アイテムとショップの品揃えは全シナリオ共通です。
 
