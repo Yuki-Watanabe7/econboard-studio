@@ -27,6 +27,18 @@ export function StationView({
       className={`station ${isReachable ? 'station--reachable' : ''}`}
       onClick={isReachable && onClick ? () => onClick(station.id) : undefined}
       role={isReachable ? 'button' : undefined}
+      tabIndex={isReachable ? 0 : undefined}
+      aria-label={isReachable ? station.name + 'に移動' : undefined}
+      onKeyDown={
+        isReachable && onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick(station.id);
+              }
+            }
+          : undefined
+      }
     >
       {isReachable && <circle cx={x} cy={y} r={24} className="station-halo" />}
       <circle

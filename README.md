@@ -342,7 +342,7 @@ src/
 
 ### シナリオを指定してゲームを始める
 
-`createInitialState(2, { scenarioId: 'econopolis', gameLengthYears: 1 })` で、登録済みのシナリオを選んで開始できます。boardgame.io の `setup` も第2引数に同じオプションを受け取ります。ID を省略した場合は従来どおりエコノポリスのセントラル駅から始まります。現在の人数選択画面はこの既定値を使います。
+`createInitialState(2, { scenarioId: 'econopolis', gameLengthYears: 1 })` で、登録済みのシナリオを選んで開始できます。boardgame.io の `setup` も第2引数に同じオプションを受け取ります。ID を省略した場合は従来どおりエコノポリスのセントラル駅から始まります。通常の人数選択画面はこの既定値を使います。東京地下鉄を試すには、開発サーバーの `/?scenario=tokyo-subway` を開き、人数を選びます。大手町から出発し、197マスを巡れます。駅の出典・対応表・物件候補・移動の検証結果は[東京地下鉄のデータ記録](src/game/data/tokyo/README.md)を参照してください。
 
 シナリオを追加するときは、マップ・初期物件・開始駅・経済イベント・所持金イベントを ID と表示名を持つ `GameScenario` にまとめ、`src/game/data/scenarios.ts` の一覧に加えます。物件と駅は既存の `buildProperties` と `buildStations` で組み立てます。開始時にマップと物件をプレイごとに複製し、目的地はそのマップの駅から抽選します。到着時と開発用パネルでは、状態に記録した `scenarioId` から同じイベント定義を参照します。アイテムとショップの品揃えは全シナリオ共通です。
 

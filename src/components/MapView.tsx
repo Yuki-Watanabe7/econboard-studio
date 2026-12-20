@@ -1,8 +1,10 @@
-import type { GameMap, Player, StationId } from '../game/types';
+import { GeographicMap } from './GeographicMap';
+import type { GameMap, GameScenario, Player, StationId } from '../game/types';
 import { StationView } from './StationView';
 
 interface MapViewProps {
   map: GameMap;
+  geography?: GameScenario['geography'];
   players: Player[];
   currentPlayerId: string;
   reachableStationIds: StationId[];
@@ -13,6 +15,7 @@ interface MapViewProps {
 /** 路線図全体の SVG 描画 */
 export function MapView({
   map,
+  geography,
   players,
   currentPlayerId,
   reachableStationIds,
@@ -22,8 +25,8 @@ export function MapView({
   const stationById = new Map(map.stations.map((s) => [s.id, s]));
   const currentPlayer = players.find((p) => p.id === currentPlayerId);
 
-  return (
-    <svg viewBox="0 0 800 560" className="map-view" aria-label={map.name}>
+  const drawing = (
+    <>
       {/* 路線(エッジ) */}
       {map.edges.map((edge) => {
         const from = stationById.get(edge.fromStationId);
@@ -52,6 +55,24 @@ export function MapView({
           onClick={onStationClick}
         />
       ))}
+    </>
+  );
+  if (geography) {
+    return (
+      <GeographicMap
+        map={map}
+        geography={geography}
+        currentId={currentPlayer?.currentStationId ?? map.stations[0].id}
+        destinationId={destinationStationId}
+        reachable={reachableStationIds}
+      >
+        {drawing}
+      </GeographicMap>
+    );
+  }
+  return (
+    <svg viewBox="0 0 800 560" className="map-view" aria-label={map.name}>
+      {drawing}
       {/* 凡例: イベント駅・所持金イベント駅・目的地 */}
       <g className="map-legend" aria-label="凡例">
         <circle cx={24} cy={500} r={8} fill="#3b4256" stroke="#1c2333" strokeWidth={1} />

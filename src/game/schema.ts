@@ -182,6 +182,7 @@ const nonEmpty = z.string().min(1);
 
 /** 地理資料の駅と、ゲームの駅マスを別々の ID で管理する。source は出典記録への参照。 */
 const geographySchema = z.object({
+  credits: z.array(z.object({ label: nonEmpty, url: z.string().url() })).optional(),
   stations: z.array(
     z.object({
       id: nonEmpty,

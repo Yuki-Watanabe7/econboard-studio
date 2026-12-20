@@ -1,3 +1,4 @@
+import { tokyoScenario } from './tokyo/scenario';
 import { sampleCashEvents, sampleEvents, sampleMap, sampleProperties } from '../sampleData';
 import type { GameScenario } from '../types';
 
@@ -11,4 +12,4 @@ export const econopolisScenario: GameScenario = {
   cashEvents: sampleCashEvents,
 };
 
-export const scenarioDefinitions: readonly GameScenario[] = [econopolisScenario];
+export const scenarioDefinitions: readonly GameScenario[] = [econopolisScenario, tokyoScenario];
