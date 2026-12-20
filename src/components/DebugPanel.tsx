@@ -1,5 +1,5 @@
 import type { GameState } from '../game/types';
-import { sampleCashEvents, sampleEvents } from '../game/sampleData';
+import { getGameScenario } from '../game/scenarios';
 
 interface DebugPanelProps {
   G: GameState;
@@ -15,6 +15,7 @@ export function DebugPanel({
   onTriggerCashEvent,
   onForceBankruptcy,
 }: DebugPanelProps) {
+  const { economicEvents, cashEvents } = getGameScenario(G);
   // map はサイズが大きく不変なので JSON 表示からは省く
   const rest = { ...G, map: `(${G.map.name} — 表示省略)` };
 
@@ -24,7 +25,7 @@ export function DebugPanel({
       <div className="debug-events">
         <p className="muted">経済イベントを手動発火(将来はマスやカードから発生させる):</p>
         <div className="button-row">
-          {sampleEvents.map((event) => (
+          {economicEvents.map((event) => (
             <button
               key={event.id}
               onClick={() => onTriggerEvent(event.id)}
@@ -42,7 +43,7 @@ export function DebugPanel({
       <div className="debug-events">
         <p className="muted">所持金イベントを現在手番のプレイヤーに手動発火:</p>
         <div className="button-row">
-          {sampleCashEvents.map((event) => (
+          {cashEvents.map((event) => (
             <button
               key={event.id}
               onClick={() => onTriggerCashEvent(event.id)}

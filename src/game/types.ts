@@ -7,6 +7,8 @@
  * - ID は文字列で参照し合う。オブジェクト参照は持たない。
  */
 
+import type { ScenarioGeography } from './schema';
+
 export type RegionId = string;
 export type StationId = string;
 export type PropertyId = string;
@@ -241,6 +243,18 @@ export interface CashEvent {
   effect: CashEventEffect;
 }
 
+/** 1回のプレイで一緒に使う初期データ。地理資料は移動グラフから独立している。 */
+export interface GameScenario {
+  id: string;
+  name: string;
+  map: GameMap;
+  properties: Property[];
+  startStationId: StationId;
+  economicEvents: EconomicEvent[];
+  cashEvents: CashEvent[];
+  geography?: ScenarioGeography;
+}
+
 export type GameLogType =
   | 'system'
   | 'move'
@@ -276,6 +290,7 @@ export interface FinalRankingEntry {
 }
 
 export interface GameState {
+  scenarioId: string;
   players: Player[];
   currentPlayerId: PlayerId;
   turnNumber: number;

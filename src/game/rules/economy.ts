@@ -94,7 +94,7 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
 
   const modifiers: EconomicModifier[] = event.effects.map((effect) => ({
     sourceEventId: event.id,
-    target: effect.target,
+    target: { ...effect.target },
     yieldMultiplier: effect.yieldMultiplier ?? 1,
     valueMultiplier: effect.valueMultiplier ?? 1,
     expiresAfter,
