@@ -18,13 +18,8 @@ import { applyEconomicEvent } from './rules/economy';
 import { applyCashEvent } from './rules/cashEvents';
 import { declareBankruptcy, skipBankruptPlayerTurn } from './rules/bankruptcy';
 import { buyShopItem, handleUseItem } from './rules/items';
-import {
-  itemMassPool,
-  sampleCashEvents,
-  sampleEvents,
-  sampleItems,
-  shopOffers,
-} from './sampleData';
+import { itemMassPool, sampleItems, shopOffers } from './data/items';
+import { getGameScenario } from './scenarios';
 
 /**
  * boardgame.io 統合レイヤー。
@@ -56,11 +51,12 @@ const moveTo: Move<GameState> = ({ G, random }, toStationId: StationId) => {
     random.Number(),
   );
   if (!destination.ok) return INVALID_MOVE;
+  const scenario = getGameScenario(G);
   const arrival = resolveStationArrival(
     destination.state,
     G.currentPlayerId,
-    sampleEvents,
-    sampleCashEvents,
+    scenario.economicEvents,
+    scenario.cashEvents,
     () => random.Number(),
     sampleItems,
     itemMassPool,
@@ -120,7 +116,7 @@ const rejectTradeOfferMove: Move<GameState> = ({ G }, offerId: string) => {
 /** 開発用: 任意のイベントを手動発火する(通常のゲーム内発生はイベント駅到着時 → moveTo) */
 const triggerEconomicEvent: Move<GameState> = ({ G }, eventId: string) => {
   if (G.gameOver) return INVALID_MOVE;
-  const event = sampleEvents.find((e) => e.id === eventId);
+  const event = getGameScenario(G).economicEvents.find((e) => e.id === eventId);
   if (!event) return INVALID_MOVE;
   const result = applyEconomicEvent(G, event);
   if (!result.ok) return INVALID_MOVE;
@@ -130,7 +126,7 @@ const triggerEconomicEvent: Move<GameState> = ({ G }, eventId: string) => {
 /** 開発用: 任意の所持金イベントを現在手番のプレイヤーに手動発火する(通常の発生は所持金イベント駅到着時 → moveTo) */
 const triggerCashEvent: Move<GameState> = ({ G }, cashEventId: string) => {
   if (G.gameOver) return INVALID_MOVE;
-  const event = sampleCashEvents.find((e) => e.id === cashEventId);
+  const event = getGameScenario(G).cashEvents.find((e) => e.id === cashEventId);
   if (!event) return INVALID_MOVE;
   const result = applyCashEvent(G, G.currentPlayerId, event);
   if (!result.ok) return INVALID_MOVE;

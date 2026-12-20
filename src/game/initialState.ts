@@ -1,10 +1,11 @@
 import type { GameState, ItemId, Player } from './types';
-import { sampleMap, sampleProperties } from './sampleData';
+import { DEFAULT_SCENARIO_ID, getScenario } from './scenarios';
 import { selectDestinationStation } from './rules/destination';
 import { grantItem } from './rules/items';
 
 export const INITIAL_CASH = 10000;
-export const START_STATION_ID = 'central';
+/** 既定シナリオの開始駅。実際のゲームでは選択したシナリオの開始駅を使う。 */
+export const START_STATION_ID = getScenario(DEFAULT_SCENARIO_ID).startStationId;
 /** 既定のゲーム年数。この年の年次決算をもってゲーム終了となる */
 export const DEFAULT_GAME_LENGTH_YEARS = 3;
 /**
@@ -17,6 +18,7 @@ export const DEFAULT_STARTING_ITEM_IDS: ItemId[] = ['grant-cash-small', 'double-
 
 /** 初期状態のオプション。将来 UI(セットアップ画面)から注入する想定 */
 export interface InitialStateOptions {
+  scenarioId?: string;
   gameLengthYears?: number;
   /** 全プレイヤーに配布する初期所持アイテム。省略時は DEFAULT_STARTING_ITEM_IDS */
   startingItemIds?: ItemId[];
@@ -32,13 +34,16 @@ export function createInitialState(
   options: InitialStateOptions = {},
   random: () => number = () => 0,
 ): GameState {
+  const { scenarioId = DEFAULT_SCENARIO_ID } = options;
+  const scenario = getScenario(scenarioId);
+  const { startStationId } = scenario;
   const gameLengthYears = options.gameLengthYears ?? DEFAULT_GAME_LENGTH_YEARS;
   const startingItemIds = options.startingItemIds ?? DEFAULT_STARTING_ITEM_IDS;
   const players: Player[] = Array.from({ length: numPlayers }, (_, i) => ({
     id: String(i),
     name: `プレイヤー${i + 1}`,
     cash: INITIAL_CASH,
-    currentStationId: START_STATION_ID,
+    currentStationId: startStationId,
     ownedPropertyIds: [],
     netWorth: INITIAL_CASH,
     status: { skipNextTurn: false, bankrupt: false },
@@ -47,18 +52,19 @@ export function createInitialState(
 
   // 最初の目的地。全員が立つスタート駅は除外する(開始と同時の到着を防ぐ)
   const destinationStationId =
-    selectDestinationStation(sampleMap.stations, random, [START_STATION_ID]) ?? START_STATION_ID;
+    selectDestinationStation(scenario.map.stations, random, [startStationId]) ?? startStationId;
   const destinationName =
-    sampleMap.stations.find((s) => s.id === destinationStationId)?.name ?? destinationStationId;
+    scenario.map.stations.find((s) => s.id === destinationStationId)?.name ?? destinationStationId;
 
   let state: GameState = {
+    scenarioId,
     players,
     currentPlayerId: '0',
     turnNumber: 1,
     currentMonth: 4, // 年度開始をイメージして4月スタート
     currentYear: 1,
-    map: sampleMap,
-    properties: sampleProperties.map((p) => ({ ...p })),
+    map: structuredClone(scenario.map),
+    properties: scenario.properties.map((p) => ({ ...p })),
     logs: [
       {
         id: 0,

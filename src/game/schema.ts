@@ -41,11 +41,13 @@ export const gameMapSchema = z.object({
   edges: z.array(routeEdgeSchema).min(1),
 });
 
+const propertyCategorySchema = z.enum(['food', 'tourism', 'industry', 'retail', 'tech']);
+
 export const propertySchema = z.object({
   id: z.string().min(1),
   stationId: z.string().min(1),
   name: z.string().min(1),
-  category: z.enum(['food', 'tourism', 'industry', 'retail', 'tech']),
+  category: propertyCategorySchema,
   price: z.number().positive(),
   basePrice: z.number().positive(),
   baseYieldRate: z.number().positive().max(1),
@@ -56,7 +58,10 @@ export const propertySchema = z.object({
 });
 
 export const economicEffectSchema = z.object({
-  target: z.object({ type: z.enum(['region', 'category']), id: z.string().min(1) }),
+  target: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('region'), id: z.string().min(1) }),
+    z.object({ type: z.literal('category'), id: propertyCategorySchema }),
+  ]),
   yieldMultiplier: z.number().positive().optional(),
   valueMultiplier: z.number().positive().optional(),
 });
@@ -112,58 +117,141 @@ export const shopOfferSchema = z.object({
   price: z.number().int().positive(),
 });
 
-/**
- * スキーマ検証に加えて、ID 参照の整合性を検査する。
- * 戻り値は問題の説明文の配列(空なら整合)。
- */
-export function validateGameData(map: GameMap, properties: Property[]): string[] {
-  const problems: string[] = [];
+const gameDataSchema = z.object({ map: gameMapSchema, properties: z.array(propertySchema) });
 
-  const mapResult = gameMapSchema.safeParse(map);
-  if (!mapResult.success) {
-    problems.push(...mapResult.error.issues.map((i) => `map: ${i.path.join('.')}: ${i.message}`));
+function checkUniqueIds(entries: { id: string }[], label: string, ctx: z.RefinementCtx) {
+  const seen = new Set<string>();
+  for (const { id } of entries) {
+    if (seen.has(id)) ctx.addIssue({ code: 'custom', message: `${label}: ID が重複 ${id}` });
+    seen.add(id);
   }
-  for (const property of properties) {
-    const r = propertySchema.safeParse(property);
-    if (!r.success) {
-      problems.push(...r.error.issues.map((i) => `property ${property.id}: ${i.message}`));
-    }
-  }
+}
 
+function checkGameData(
+  { map, properties }: { map: GameMap; properties: Property[] },
+  ctx: z.RefinementCtx,
+) {
+  const report = (message: string) => ctx.addIssue({ code: 'custom', message });
+  checkUniqueIds(map.regions, 'region', ctx);
+  checkUniqueIds(map.stations, 'station', ctx);
+  checkUniqueIds(map.edges, 'edge', ctx);
+  checkUniqueIds(properties, 'property', ctx);
   const regionIds = new Set(map.regions.map((r) => r.id));
   const stationIds = new Set(map.stations.map((s) => s.id));
   const propertyIds = new Set(properties.map((p) => p.id));
 
   for (const station of map.stations) {
     if (!regionIds.has(station.regionId)) {
-      problems.push(`station ${station.id}: 未定義の region ${station.regionId}`);
+      report(`station ${station.id}: 未定義の region ${station.regionId}`);
     }
     for (const id of station.connectedStationIds) {
       if (!stationIds.has(id)) {
-        problems.push(`station ${station.id}: 未定義の接続先 ${id}`);
+        report(`station ${station.id}: 未定義の接続先 ${id}`);
       }
     }
     for (const id of station.propertyIds) {
       if (!propertyIds.has(id)) {
-        problems.push(`station ${station.id}: 未定義の物件 ${id}`);
+        report(`station ${station.id}: 未定義の物件 ${id}`);
       }
     }
   }
 
   for (const edge of map.edges) {
     if (!stationIds.has(edge.fromStationId) || !stationIds.has(edge.toStationId)) {
-      problems.push(`edge ${edge.id}: 未定義の駅を参照している`);
+      report(`edge ${edge.id}: 未定義の駅を参照している`);
     }
     if (edge.fromStationId === edge.toStationId) {
-      problems.push(`edge ${edge.id}: 自己ループは許可されない`);
+      report(`edge ${edge.id}: 自己ループは許可されない`);
     }
   }
 
   for (const property of properties) {
     if (!stationIds.has(property.stationId)) {
-      problems.push(`property ${property.id}: 未定義の駅 ${property.stationId}`);
+      report(`property ${property.id}: 未定義の駅 ${property.stationId}`);
     }
   }
-
-  return problems;
 }
+
+/** 既存のマップ・物件単位の検証入口。シナリオの検証でも同じ参照検査を使う。 */
+export function validateGameData(map: GameMap, properties: Property[]): string[] {
+  const result = gameDataSchema.superRefine(checkGameData).safeParse({ map, properties });
+  return result.success ? [] : result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
+}
+
+const nonEmpty = z.string().min(1);
+
+/** 地理資料の駅と、ゲームの駅マスを別々の ID で管理する。source は出典記録への参照。 */
+const geographySchema = z.object({
+  stations: z.array(
+    z.object({
+      id: nonEmpty,
+      name: nonEmpty,
+      gameStationId: nonEmpty,
+      coordinates: z
+        .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })
+        .optional(),
+      source: nonEmpty,
+    }),
+  ),
+  // 支線や対象範囲外で途切れる区間は、同じ lineId の別区間として駅順を保持する。
+  lineSections: z.array(
+    z.object({
+      lineId: nonEmpty,
+      stops: z.array(z.object({ stationId: nonEmpty, stationNumber: nonEmpty })).min(1),
+      source: nonEmpty,
+    }),
+  ),
+  transfers: z.array(
+    z.object({ fromStationId: nonEmpty, toStationId: nonEmpty, source: nonEmpty }),
+  ),
+});
+
+export type ScenarioGeography = z.infer<typeof geographySchema>;
+
+export const scenarioSchema = gameDataSchema
+  .extend({
+    id: nonEmpty,
+    name: nonEmpty,
+    startStationId: nonEmpty,
+    economicEvents: z.array(economicEventSchema),
+    cashEvents: z.array(cashEventSchema),
+    geography: geographySchema.optional(),
+  })
+  .superRefine((scenario, ctx) => {
+    checkGameData(scenario, ctx);
+    const report = (message: string) => ctx.addIssue({ code: 'custom', message });
+    const stationIds = new Set(scenario.map.stations.map((s) => s.id));
+    const regionIds = new Set(scenario.map.regions.map((r) => r.id));
+    if (!stationIds.has(scenario.startStationId))
+      report(`未定義の開始駅 ${scenario.startStationId}`);
+    checkUniqueIds(scenario.economicEvents, 'economicEvent', ctx);
+    checkUniqueIds(scenario.cashEvents, 'cashEvent', ctx);
+    for (const event of scenario.economicEvents) {
+      for (const { target } of event.effects) {
+        if (target.type === 'region' && !regionIds.has(target.id)) {
+          report(`event ${event.id}: 未定義の地域 ${target.id}`);
+        }
+      }
+    }
+
+    const geo = scenario.geography;
+    if (!geo) return;
+    checkUniqueIds(geo.stations, 'geography.station', ctx);
+    const physicalIds = new Set(geo.stations.map((s) => s.id));
+    for (const station of geo.stations) {
+      if (!stationIds.has(station.gameStationId)) {
+        report(`実在駅 ${station.id}: 未定義のゲームマス ${station.gameStationId}`);
+      }
+    }
+    for (const section of geo.lineSections) {
+      for (const stop of section.stops) {
+        if (!physicalIds.has(stop.stationId))
+          report(`路線 ${section.lineId}: 未定義の実在駅 ${stop.stationId}`);
+      }
+    }
+    for (const transfer of geo.transfers) {
+      if (!physicalIds.has(transfer.fromStationId) || !physicalIds.has(transfer.toStationId)) {
+        report(`乗換 ${transfer.fromStationId} → ${transfer.toStationId}: 未定義の実在駅`);
+      }
+    }
+  });
