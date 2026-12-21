@@ -2,6 +2,7 @@ import { buildProperties, buildStations } from '../../sampleData';
 import type { ScenarioGeography } from '../../schema';
 import { propertySeedSchema, stationTypeSchema } from '../../schema';
 import type { GameScenario, RouteEdge } from '../../types';
+import { cashEvents, economicEvents } from './events';
 import propertyTable from './properties.tsv?raw';
 import stopTable from './stops.tsv?raw';
 import squareTable from './squares.tsv?raw';
@@ -160,7 +161,7 @@ export const tokyoScenario: GameScenario = {
     edges: routes,
   },
   properties,
-  economicEvents: [],
-  cashEvents: [],
+  economicEvents,
+  cashEvents,
   geography,
 };

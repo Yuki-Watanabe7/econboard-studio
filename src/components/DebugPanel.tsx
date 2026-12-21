@@ -15,7 +15,7 @@ export function DebugPanel({
   onTriggerCashEvent,
   onForceBankruptcy,
 }: DebugPanelProps) {
-  const { economicEvents, cashEvents } = getGameScenario(G);
+  const { name, economicEvents, cashEvents } = getGameScenario(G);
   // map はサイズが大きく不変なので JSON 表示からは省く
   const rest = { ...G, map: `(${G.map.name} — 表示省略)` };
 
@@ -23,7 +23,7 @@ export function DebugPanel({
     <section className="panel panel--debug">
       <h2>開発用パネル</h2>
       <div className="debug-events">
-        <p className="muted">経済イベントを手動発火(将来はマスやカードから発生させる):</p>
+        <p className="muted">{name}の経済イベントを選んで発生させる</p>
         <div className="button-row">
           {economicEvents.map((event) => (
             <button
@@ -41,7 +41,7 @@ export function DebugPanel({
         )}
       </div>
       <div className="debug-events">
-        <p className="muted">所持金イベントを現在手番のプレイヤーに手動発火:</p>
+        <p className="muted">{name}の所持金イベントを現在の手番で発生させる</p>
         <div className="button-row">
           {cashEvents.map((event) => (
             <button
