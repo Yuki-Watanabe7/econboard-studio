@@ -8,6 +8,8 @@ export const INITIAL_CASH = 10000;
 export const START_STATION_ID = getScenario(DEFAULT_SCENARIO_ID).startStationId;
 /** 既定のゲーム年数。この年の年次決算をもってゲーム終了となる */
 export const DEFAULT_GAME_LENGTH_YEARS = 3;
+/** 開始月。年度開始をイメージして4月から始め、毎年12月終了時に年次決算を行う */
+export const START_MONTH = 4;
 /**
  * 既定の初期所持アイテム。全プレイヤーに配布する。
  * アイテム入手マス・ショップマス(issue #17)でゲーム中に自然にアイテムを得られるようになったため、
@@ -16,7 +18,7 @@ export const DEFAULT_GAME_LENGTH_YEARS = 3;
  */
 export const DEFAULT_STARTING_ITEM_IDS: ItemId[] = ['grant-cash-small', 'double-dice'];
 
-/** 初期状態のオプション。将来 UI(セットアップ画面)から注入する想定 */
+/** 初期状態のオプション。セットアップ画面(src/game/setup.ts の GameSetup)から注入する */
 export interface InitialStateOptions {
   scenarioId?: string;
   gameLengthYears?: number;
@@ -38,6 +40,9 @@ export function createInitialState(
   const scenario = getScenario(scenarioId);
   const { startStationId } = scenario;
   const gameLengthYears = options.gameLengthYears ?? DEFAULT_GAME_LENGTH_YEARS;
+  if (!Number.isInteger(gameLengthYears) || gameLengthYears < 1) {
+    throw new Error(`ゲーム年数は1以上の整数で指定する: ${gameLengthYears}`);
+  }
   const startingItemIds = options.startingItemIds ?? DEFAULT_STARTING_ITEM_IDS;
   const players: Player[] = Array.from({ length: numPlayers }, (_, i) => ({
     id: String(i),
@@ -61,7 +66,7 @@ export function createInitialState(
     players,
     currentPlayerId: '0',
     turnNumber: 1,
-    currentMonth: 4, // 年度開始をイメージして4月スタート
+    currentMonth: START_MONTH,
     currentYear: 1,
     map: structuredClone(scenario.map),
     properties: scenario.properties.map((p) => ({ ...p })),
@@ -70,15 +75,15 @@ export function createInitialState(
         id: 0,
         turnNumber: 1,
         year: 1,
-        month: 4,
+        month: START_MONTH,
         type: 'system',
-        message: `ゲーム開始(${numPlayers}人プレイ)。${gameLengthYears}年目の年次決算で総資産1位が勝利!`,
+        message: `ゲーム開始(${scenario.name}・${numPlayers}人プレイ・全${gameLengthYears}年)。${gameLengthYears}年目12月の年次決算で総資産1位が勝利!`,
       },
       {
         id: 1,
         turnNumber: 1,
         year: 1,
-        month: 4,
+        month: START_MONTH,
         type: 'destination',
         message: `最初の目的地は ${destinationName} に決まった`,
       },
