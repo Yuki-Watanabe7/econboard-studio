@@ -23,8 +23,8 @@ export function ShopPanel({ G, currentPlayerId, onBuy }: ShopPanelProps) {
   const full = isInventoryFull(player);
 
   return (
-    <section className="panel">
-      <h2>ショップ({station.name})</h2>
+    <section className="sheet-section sheet-section--shop">
+      <h3>ショップ({station.name})</h3>
       {full && (
         <p className="muted">所持上限({MAX_INVENTORY_SIZE}個)に達しているため購入できません。</p>
       )}
@@ -42,13 +42,19 @@ export function ShopPanel({ G, currentPlayerId, onBuy }: ShopPanelProps) {
                 ? '現金が足りない'
                 : undefined;
           return (
-            <li key={offer.itemId} className="item-row">
+            <li key={offer.itemId} className="item-card">
               <div className="item-main">
                 <span className="item-name">{definition.name}</span>
                 <span className="shop-price">{offer.price.toLocaleString()}G</span>
               </div>
-              <p className="muted item-description">{definition.description}</p>
-              <button disabled={!usable} onClick={() => onBuy(offer.itemId)} title={reason}>
+              <p className="item-description">{definition.description}</p>
+              <button
+                type="button"
+                className="button-primary button-small"
+                disabled={!usable}
+                onClick={() => onBuy(offer.itemId)}
+                title={reason}
+              >
                 購入する
               </button>
             </li>

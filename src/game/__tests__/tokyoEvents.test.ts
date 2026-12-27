@@ -146,6 +146,7 @@ describe('東京地下鉄のイベント', () => {
         onTriggerEvent: vi.fn(),
         onTriggerCashEvent: vi.fn(),
         onForceBankruptcy: vi.fn(),
+        onClose: vi.fn(),
       }),
     );
     const own = getScenario(scenarioId);

@@ -1,0 +1,104 @@
+import type { GameLogEntry } from '../game/types';
+import { BrandMark } from './Brand';
+import { LOG_ICONS } from './constants';
+import { Icon } from './Icon';
+
+interface GameHeaderProps {
+  scenarioName: string;
+  gameLengthYears: number;
+  year: number;
+  month: number;
+  remainingMonths: number;
+  turnNumber: number;
+  gameOver: boolean;
+  destinationName: string;
+  latestLog?: GameLogEntry;
+  onFocusDestination: () => void;
+  onOpenLog: () => void;
+  /** 開発用パネルの開閉(?debug=1 で開いたときだけ渡す) */
+  onToggleDebug?: () => void;
+  debugOpen?: boolean;
+  onExit: () => void;
+}
+
+/** 画面上部: シナリオ名・年月・目的地・最新のできごと。常に見える情報だけを置く */
+export function GameHeader({
+  scenarioName,
+  gameLengthYears,
+  year,
+  month,
+  remainingMonths,
+  turnNumber,
+  gameOver,
+  destinationName,
+  latestLog,
+  onFocusDestination,
+  onOpenLog,
+  onToggleDebug,
+  debugOpen,
+  onExit,
+}: GameHeaderProps) {
+  return (
+    <header className="game-header">
+      <div className="game-header-title">
+        <BrandMark size={32} />
+        <div>
+          <h1>{scenarioName}</h1>
+          <span className="game-header-sub">
+            全{gameLengthYears}年・{gameLengthYears}年目12月の決算で終了
+          </span>
+        </div>
+      </div>
+
+      <div className="calendar-chip" aria-label="年月">
+        <Icon name="calendar" />
+        <span className="calendar-date">
+          <strong>{year}</strong>年目 <strong>{month}</strong>月
+        </span>
+        <span className="calendar-rest">
+          {gameOver ? '終了' : `残り${remainingMonths}ヶ月`}・ターン{turnNumber}
+        </span>
+      </div>
+
+      <button
+        type="button"
+        className="destination-chip"
+        onClick={onFocusDestination}
+        title="地図で目的地を表示"
+      >
+        <Icon name="flag" />
+        <span className="destination-chip-label">目的地</span>
+        <strong>{destinationName}</strong>
+      </button>
+
+      <button type="button" className="news-ticker" onClick={onOpenLog} title="ログを開く">
+        {latestLog && (
+          <>
+            <span className={`news-ticker-icon log-tone--${latestLog.type}`}>
+              <Icon name={LOG_ICONS[latestLog.type]} size={16} />
+            </span>
+            <span className="news-ticker-text">{latestLog.message}</span>
+          </>
+        )}
+      </button>
+
+      <div className="game-header-actions">
+        {onToggleDebug && (
+          <button
+            type="button"
+            className="button-dev"
+            onClick={onToggleDebug}
+            aria-pressed={debugOpen}
+          >
+            <Icon name="wrench" size={16} />
+            開発用
+          </button>
+        )}
+        <button type="button" className="button-ghost" onClick={onExit}>
+          <Icon name="exit" size={16} />
+          セットアップに戻る
+        </button>
+      </div>
+    </header>
+  );
+}

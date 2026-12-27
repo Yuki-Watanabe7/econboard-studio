@@ -1,7 +1,7 @@
 import type { GameState, Property, PropertyId } from '../game/types';
 import { calculatePropertyIncome } from '../game/rules/economy';
 import { formatRate } from '../game/rules/propertyValuation';
-import { CATEGORY_LABELS, playerColor } from './constants';
+import { CATEGORY_LABELS, formatMoney, playerColor } from './constants';
 
 /** 基準価格からの変動表示(年次価格改定の結果)。変動がなければ何も出さない */
 function PriceTrend({ property }: { property: Property }) {
@@ -15,6 +15,20 @@ function PriceTrend({ property }: { property: Property }) {
     >
       {rate > 0 ? '▲' : '▼'}
       {formatRate(rate)}
+    </span>
+  );
+}
+
+/** 1〜3 の段階を点で表す */
+function Level({ label, value }: { label: string; value: number }) {
+  return (
+    <span className="level" aria-label={`${label} ${value}`}>
+      {label}
+      <span className="level-dots" aria-hidden="true">
+        {[1, 2, 3].map((n) => (
+          <span key={n} className={n <= value ? 'is-on' : undefined} />
+        ))}
+      </span>
     </span>
   );
 }
@@ -35,9 +49,12 @@ export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyList
   const properties = G.properties.filter((p) => p.stationId === station.id);
 
   return (
-    <section className="panel">
-      <h2>{station.name} の物件</h2>
+    <section className="sheet-section">
+      <h3>{station.name} の物件</h3>
       {properties.length === 0 && <p className="muted">この駅に物件はない</p>}
+      {properties.length > 0 && !canBuy && !G.gameOver && (
+        <p className="muted">駅に到着した手番で購入できる</p>
+      )}
       <ul className="property-list">
         {properties.map((property) => {
           const income = calculatePropertyIncome(property, station.regionId, G.economicState);
@@ -46,21 +63,41 @@ export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyList
             : null;
           const affordable = player.cash >= property.price;
           return (
-            <li key={property.id} className="property-row">
+            <li
+              key={property.id}
+              className={`property-card ${owner ? 'property-card--owned' : ''}`}
+              style={owner ? { borderLeftColor: playerColor(owner.id) } : undefined}
+            >
               <div className="property-main">
                 <span className="property-name">{property.name}</span>
                 <span className="category-badge">
                   {CATEGORY_LABELS[property.category] ?? property.category}
                 </span>
               </div>
-              <div className="property-detail">
-                価格 {property.price.toLocaleString()}G <PriceTrend property={property} /> /
-                年間収益 {income.toLocaleString()}G({Math.round(property.baseYieldRate * 100)}%)
+              <div className="property-figures">
+                <div>
+                  <span className="figure-label">価格</span>
+                  <span className="figure-value">
+                    {formatMoney(property.price)} <PriceTrend property={property} />
+                  </span>
+                </div>
+                <div>
+                  <span className="figure-label">年間収益</span>
+                  <span className="figure-value">
+                    {formatMoney(income)}
+                    <span className="figure-note">
+                      ({Math.round(property.baseYieldRate * 100)}%)
+                    </span>
+                  </span>
+                </div>
               </div>
-              <div className="property-detail">
-                リスク {property.riskLevel} / 成長性 {property.growthPotential}
-                {property.description && ` — ${property.description}`}
+              <div className="property-levels">
+                <Level label="リスク" value={property.riskLevel} />
+                <Level label="成長性" value={property.growthPotential} />
               </div>
+              {property.description && (
+                <p className="property-description">{property.description}</p>
+              )}
               <div className="property-action">
                 {owner ? (
                   <span className="owner-tag" style={{ color: playerColor(owner.id) }}>
@@ -68,6 +105,8 @@ export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyList
                   </span>
                 ) : canBuy ? (
                   <button
+                    type="button"
+                    className="button-primary button-small"
                     disabled={!affordable}
                     onClick={() => onBuy(property.id)}
                     title={affordable ? undefined : '現金が足りません'}

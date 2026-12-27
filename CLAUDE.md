@@ -30,7 +30,7 @@ data/ (編集対象データ) → rules/ (純粋関数) → game.ts (boardgame.i
 
 1. **`src/game/rules/`** — すべてのゲームルールは純粋関数。`GameState` を受け取り、新しい `GameState` を返すか `{ ok: false, reason }`(`RuleResult` 型)を返す。**boardgame.io / React / DOM に依存させないこと。** 乱数は関数注入(`rollDice(random)`)。
 2. **`src/game/game.ts`** — boardgame.io の move 定義のみ。ルールを書かない。純粋関数を呼び、失敗時に `INVALID_MOVE` へ変換するだけの薄い層。
-3. **`src/components/`** — 表示層。状態の解釈・変更をここに書かない。
+3. **`src/components/`** — 表示層。状態の解釈・変更をここに書かない。シナリオ固有の外観(盤面の背景イラスト・紹介文)は `components/scenery/` にシナリオ ID で登録し、ゲームデータには持たせない。未登録のシナリオは共通の外観で表示される。配色などの共通の値は `styles/app.css` の CSS 変数。
 
 新ルールを追加するときは: rules/ に純粋関数 + `__tests__/` にテスト → game.ts に move を追加 → UI に配線、の順。
 
@@ -46,5 +46,5 @@ data/ (編集対象データ) → rules/ (純粋関数) → game.ts (boardgame.i
 ## 現状の制約(意図的な設計)
 
 - ローカル(ホットシート)専用。トレードの受諾/拒否も同一画面から操作するため、move 呼び出し元の playerID 権限検証は行っていない。マルチプレイヤー化の際に stage / playerID 検証を導入する予定。
-- 経済イベントはイベント駅(`stationType: 'event'`)到着時に自動発生する(`rules/stationEffects.ts` の `resolveStationArrival`、選択は一様ランダム)。DebugPanel からの手動発火(`triggerEconomicEvent` move)はデバッグ用として併存。
+- 経済イベントはイベント駅(`stationType: 'event'`)到着時に自動発生する(`rules/stationEffects.ts` の `resolveStationArrival`、選択は一様ランダム)。DebugPanel からの手動発火(`triggerEconomicEvent` move)はデバッグ用として併存し、URL に `?debug=1` を付けたときだけ開ける(通常プレイでは入口も出さない)。
 - テストは `environment: 'node'` で動く(DOM 不要のルールテストが中心)。UI テストを追加する場合は jsdom の導入が必要。

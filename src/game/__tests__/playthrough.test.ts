@@ -190,7 +190,11 @@ describe.each(scenarioIds)('短時間試遊プリセット(2人・1年): %s', (s
         G,
         scenarioName: getScenario(scenarioId).name,
         session: { seed: 'panel-seed', startedAt: Date.now() - 754_000 },
+        skyline: {},
+        open: true,
+        onReplay: vi.fn(),
         onExitToSetup: vi.fn(),
+        onClose: vi.fn(),
       }),
     );
     expect(html).toContain(`${getScenario(scenarioId).name}・2人・全1年`);

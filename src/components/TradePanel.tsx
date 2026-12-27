@@ -47,8 +47,8 @@ export function TradePanel({
       return parts.length > 0 ? parts.join(' + ') : 'なし';
     };
     return (
-      <section className="panel">
-        <h2>トレード提案(未解決)</h2>
+      <section className="sheet-section trade-offer">
+        <h3>トレード提案(未解決)</h3>
         <p>
           {from?.name} → {to?.name}
         </p>
@@ -56,16 +56,20 @@ export function TradePanel({
         <p>要求: {describeSide(offer.requestedCash, offer.requestedPropertyIds)}</p>
         <p className="muted">期限: ターン{offer.expiresOnTurn}まで</p>
         <div className="button-row">
-          <button onClick={() => onAccept(offer.id)}>{to?.name} として受諾</button>
-          <button onClick={() => onReject(offer.id)}>{to?.name} として拒否</button>
+          <button type="button" className="button-primary" onClick={() => onAccept(offer.id)}>
+            {to?.name} として受諾
+          </button>
+          <button type="button" className="button-secondary" onClick={() => onReject(offer.id)}>
+            {to?.name} として拒否
+          </button>
         </div>
       </section>
     );
   }
 
   return (
-    <section className="panel">
-      <h2>トレード</h2>
+    <section className="sheet-section">
+      <h3>買い取りの提案</h3>
       {othersProperties.length === 0 ? (
         <p className="muted">他プレイヤーが物件を所有すると、買い取り提案ができる</p>
       ) : (
@@ -95,6 +99,8 @@ export function TradePanel({
             />
           </label>
           <button
+            type="button"
+            className="button-primary"
             disabled={targetPropertyId === ''}
             onClick={() => {
               const property = G.properties.find((p) => p.id === targetPropertyId);

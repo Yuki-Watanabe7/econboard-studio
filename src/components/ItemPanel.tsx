@@ -1,5 +1,5 @@
 import type { GameState } from '../game/types';
-import { isItemUsableNow } from '../game/rules/items';
+import { MAX_INVENTORY_SIZE, isItemUsableNow } from '../game/rules/items';
 import { sampleItems } from '../game/sampleData';
 
 interface ItemPanelProps {
@@ -14,8 +14,13 @@ export function ItemPanel({ G, currentPlayerId, onUseItem }: ItemPanelProps) {
   if (!player) return null;
 
   return (
-    <section className="panel">
-      <h2>所持アイテム</h2>
+    <section className="sheet-section">
+      <h3>
+        {player.name} の所持アイテム
+        <span className="sheet-count">
+          {player.inventory.length}/{MAX_INVENTORY_SIZE}
+        </span>
+      </h3>
       {player.inventory.length === 0 ? (
         <p className="muted">アイテムを所持していない</p>
       ) : (
@@ -26,12 +31,14 @@ export function ItemPanel({ G, currentPlayerId, onUseItem }: ItemPanelProps) {
             const usable =
               !G.gameOver && !player.status.bankrupt && isItemUsableNow(definition, G.turnStage);
             return (
-              <li key={inventoryItem.instanceId} className="item-row">
+              <li key={inventoryItem.instanceId} className="item-card">
                 <div className="item-main">
                   <span className="item-name">{definition.name}</span>
                 </div>
-                <p className="muted item-description">{definition.description}</p>
+                <p className="item-description">{definition.description}</p>
                 <button
+                  type="button"
+                  className="button-secondary button-small"
                   disabled={!usable}
                   onClick={() => onUseItem(inventoryItem.instanceId)}
                   title={usable ? undefined : '今のタイミングでは使用できない'}
