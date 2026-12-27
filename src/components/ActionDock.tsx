@@ -11,6 +11,10 @@ interface ActionDockProps {
   G: GameState;
   currentPlayerId: string;
   onRoll: () => void;
+  /** 移動先として選んでいる候補の駅名(未選択なら undefined) */
+  selectedStationName?: string;
+  /** 選んでいる候補への移動を確定する */
+  onConfirmMove: () => void;
   onEndTurn: () => void;
   onOpenTab: (tab: SideTab) => void;
   onShowResult: () => void;
@@ -27,6 +31,8 @@ export function ActionDock({
   G,
   currentPlayerId,
   onRoll,
+  selectedStationName,
+  onConfirmMove,
   onEndTurn,
   onOpenTab,
   onShowResult,
@@ -64,7 +70,9 @@ export function ActionDock({
   let message: string;
   if (stage === 'idle') message = 'サイコロを振って、進む駅を決めましょう。';
   else if (stage === 'awaitingDestination')
-    message = `光っている駅から移動先を選んでください(${G.reachableStationIds.length}駅)。`;
+    message = selectedStationName
+      ? `${selectedStationName}を選んでいます。よければ「移動する」で確定します。`
+      : `青い輪の駅(${G.reachableStationIds.length}駅)から移動先を選び、着いたときの情報を確かめましょう。`;
   else message = `${station?.name ?? ''}に到着しました。`;
 
   return (
@@ -119,6 +127,12 @@ export function ActionDock({
                 ショップを開く
               </button>
             )}
+            {stage === 'awaitingDestination' && (
+              <button type="button" className="button-chip" onClick={() => onOpenTab('move')}>
+                <Icon name="train" size={15} />
+                候補を一覧で比べる
+              </button>
+            )}
             {usableItems > 0 && (
               <button type="button" className="button-chip" onClick={() => onOpenTab('items')}>
                 <Icon name="bag" size={15} />
@@ -128,15 +142,28 @@ export function ActionDock({
           </div>
         </div>
         <div className="action-dock-buttons">
-          <button
-            type="button"
-            className={stage === 'idle' ? 'button-primary' : 'button-quiet'}
-            onClick={onRoll}
-            disabled={stage !== 'idle'}
-          >
-            <Icon name="dice" />
-            サイコロを振る
-          </button>
+          {stage === 'awaitingDestination' ? (
+            <button
+              type="button"
+              className={selectedStationName ? 'button-primary' : 'button-quiet'}
+              onClick={onConfirmMove}
+              disabled={!selectedStationName}
+              title={selectedStationName ? undefined : '先に移動先の候補を選んでください'}
+            >
+              <Icon name="train" />
+              {selectedStationName ? `${selectedStationName}に移動する` : '移動する'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={stage === 'idle' ? 'button-primary' : 'button-quiet'}
+              onClick={onRoll}
+              disabled={stage !== 'idle'}
+            >
+              <Icon name="dice" />
+              サイコロを振る
+            </button>
+          )}
           <button
             type="button"
             className={stage === 'arrived' ? 'button-primary' : 'button-quiet'}

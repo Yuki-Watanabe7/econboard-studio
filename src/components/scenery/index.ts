@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react';
+import type { LineStub, LineStyle } from '../map/routeModel';
 import type { SceneryProps, SkylineFeatures } from './common';
 import { DefaultScenery } from './DefaultScenery';
 import { EconopolisScenery } from './EconopolisScenery';
+import { TOKYO_LINE_STUBS, TOKYO_LINE_STYLES } from './tokyoLines';
 import { TokyoScenery } from './TokyoScenery';
 
 /**
@@ -16,6 +18,13 @@ export interface ScenarioAppearance {
   Scenery: ComponentType<SceneryProps>;
   /** セットアップ・終了画面の街並みの特徴 */
   skyline: SkylineFeatures;
+  /**
+   * 路線(地理データの lineId)ごとの色・記号。指定のない路線には共通の予備色を順に割り当てる。
+   * 地理データのないシナリオでは使われず、接続は路線色のない線で描く。
+   */
+  lineStyles?: Record<string, LineStyle>;
+  /** 地図の範囲外へ線路が続く端 */
+  lineStubs?: LineStub[];
 }
 
 export const DEFAULT_APPEARANCE: ScenarioAppearance = {
@@ -34,6 +43,8 @@ const APPEARANCES: Record<string, ScenarioAppearance> = {
     tagline: '東京23区の地下鉄13路線をたどり、街の産業に投資する',
     Scenery: TokyoScenery,
     skyline: { river: true, viaduct: true, highrise: true },
+    lineStyles: TOKYO_LINE_STYLES,
+    lineStubs: TOKYO_LINE_STUBS,
   },
 };
 

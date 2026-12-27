@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 
-export type SideTab = 'property' | 'items' | 'trade' | 'log';
+export type SideTab = 'move' | 'property' | 'items' | 'trade' | 'log';
 
 const TABS: { id: SideTab; label: string; icon: IconName }[] = [
+  { id: 'move', label: '移動先', icon: 'train' },
   { id: 'property', label: '物件', icon: 'building' },
   { id: 'items', label: 'アイテム', icon: 'bag' },
   { id: 'trade', label: 'トレード', icon: 'exchange' },
@@ -16,19 +17,28 @@ interface SidePanelProps {
   onChange: (tab: SideTab | null) => void;
   /** タブに添える件数・注意の印 */
   badges: Partial<Record<SideTab, { text: string; alert?: boolean }>>;
+  /** 出さないタブ(「移動先」は移動先を選んでいる間だけ出す) */
+  hiddenTabs?: SideTab[];
   children: ReactNode;
 }
 
 /**
- * 物件・アイテム・トレード・ログを必要なときに開く右側のパネル。
+ * 移動先・物件・アイテム・トレード・ログを必要なときに開く右側のパネル。
  * 閉じている間は盤面を広く使い、タブの列だけを残す。
  */
-export function SidePanel({ activeTab, onChange, badges, children }: SidePanelProps) {
-  const active = TABS.find((t) => t.id === activeTab);
+export function SidePanel({
+  activeTab,
+  onChange,
+  badges,
+  hiddenTabs = [],
+  children,
+}: SidePanelProps) {
+  const tabs = TABS.filter((t) => !hiddenTabs.includes(t.id));
+  const active = tabs.find((t) => t.id === activeTab);
   return (
     <aside className={`side-panel ${active ? 'side-panel--open' : ''}`}>
       <nav className="side-rail" aria-label="パネル">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const badge = badges[tab.id];
           const selected = tab.id === activeTab;
           return (

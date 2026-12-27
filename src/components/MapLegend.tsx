@@ -2,6 +2,10 @@ import { useState } from 'react';
 import type { ScenarioGeography } from '../game/schema';
 import { STATION_TYPE_STYLES } from './constants';
 import { Icon } from './Icon';
+import type { MarkerKind } from './map/markers';
+import type { RouteLine } from './map/routeModel';
+import { LineBadge } from './RouteLayer';
+import { StationMarkIcon } from './StationMark';
 
 /** 盤面が狭くなりやすい画面では、凡例を閉じた状態から始める */
 function prefersCollapsedLegend(): boolean {
@@ -9,45 +13,171 @@ function prefersCollapsedLegend(): boolean {
   return window.matchMedia('(max-width: 1100px), (max-height: 760px)').matches;
 }
 
-/** 盤面右下の凡例(開閉式)と地理データの出典。出典は凡例を閉じても常に開ける位置に置く */
-export function MapLegend({ credits }: { credits?: ScenarioGeography['credits'] }) {
+const MARKS: { kind: MarkerKind; label: string; description: string }[] = [
+  { kind: 'plain', label: '駅', description: '到着しても何も起きない駅' },
+  { kind: 'property', label: '物件のある駅', description: '到着した手番に物件を購入できる' },
+  ...(['event', 'cashEvent', 'item', 'shop'] as const).map((kind) => ({
+    kind,
+    label: STATION_TYPE_STYLES[kind].label,
+    description: STATION_TYPE_STYLES[kind].description,
+  })),
+];
+
+interface MapLegendProps {
+  lines: RouteLine[];
+  highlightLineId: string | null;
+  onHighlightLine: (lineId: string | null) => void;
+  hasWalkTransfers: boolean;
+  hasStubs: boolean;
+  credits?: ScenarioGeography['credits'];
+  /** 移動先を選んでいる最中か。選び始めたら凡例を畳み、候補の駅を隠さないようにする */
+  choosing?: boolean;
+}
+
+/**
+ * 盤面右下の凡例(開閉式)。駅の印と路線を分けて見せ、路線を選ぶとその路線だけを強調する。
+ * 地理データの出典は凡例を閉じても常に開ける位置に置く。
+ */
+export function MapLegend({
+  lines,
+  highlightLineId,
+  onHighlightLine,
+  hasWalkTransfers,
+  hasStubs,
+  credits,
+  choosing = false,
+}: MapLegendProps) {
   const [open, setOpen] = useState(() => !prefersCollapsedLegend());
+  const [wasChoosing, setWasChoosing] = useState(choosing);
+  if (wasChoosing !== choosing) {
+    setWasChoosing(choosing);
+    if (choosing) setOpen(false);
+  }
+  const [tab, setTab] = useState<'marks' | 'lines'>('marks');
+  const showTabs = lines.length > 0;
+  const current = showTabs ? tab : 'marks';
+  const highlighted = lines.find((l) => l.id === highlightLineId);
+
   return (
     <div className="map-legend">
       {open && (
-        <ul className="map-legend-list" aria-label="凡例">
-          {Object.entries(STATION_TYPE_STYLES).map(([type, style]) => (
-            <li key={type} title={style.description}>
-              <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
-                <circle cx={10} cy={10} r={8} fill={style.color} className="legend-disc" />
-                <text x={10} y={13.5} textAnchor="middle" className="legend-glyph">
-                  {style.glyph}
-                </text>
-              </svg>
-              {style.label}
-            </li>
-          ))}
-          <li title="到着すると報酬">
-            <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
-              <circle cx={8} cy={12} r={6} className="legend-disc legend-disc--plain" />
-              <circle cx={8} cy={12} r={7.5} className="legend-destination" />
-              <path
-                d="M14 13V2.5 q 3 -1 5.5 0.5 v 4 q -2.5 -1.5 -5.5 -0.5"
-                className="legend-flag"
-              />
-            </svg>
-            目的地
-          </li>
-          <li title="サイコロの出目で移動できる駅">
-            <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
-              <circle cx={10} cy={10} r={9} className="legend-halo" />
-              <circle cx={10} cy={10} r={5.5} className="legend-disc legend-disc--plain" />
-            </svg>
-            移動候補
-          </li>
-        </ul>
+        <div className="map-legend-panel">
+          {showTabs && (
+            <div className="map-legend-tabs" role="tablist" aria-label="凡例の種類">
+              {(
+                [
+                  ['marks', '記号'],
+                  ['lines', `路線 ${lines.length}`],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={current === id}
+                  className={current === id ? 'is-selected' : undefined}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {current === 'marks' ? (
+            <ul className="map-legend-list" aria-label="凡例">
+              {MARKS.map((mark) => (
+                <li key={mark.kind} title={mark.description}>
+                  <StationMarkIcon kind={mark.kind} />
+                  {mark.label}
+                </li>
+              ))}
+              <li title="到着すると報酬">
+                <svg width={20} height={20} viewBox="-17 -17 34 34" aria-hidden="true">
+                  <circle r={8} className="station-shape station-shape--plain" />
+                  <circle r={12.5} className="station-destination-ring" />
+                  <path d="M5 -5 V-16 q 5 -2 10 1 v 6 q -5 -2.5 -10 -1" className="legend-flag" />
+                </svg>
+                目的地
+              </li>
+              <li title="サイコロの出目で移動できる駅。選んでから「移動する」で確定">
+                <svg width={20} height={20} viewBox="-17 -17 34 34" aria-hidden="true">
+                  <circle r={16} className="station-halo station-halo--static" />
+                  <circle r={12} className="station-candidate-ring" />
+                  <circle r={6} className="station-shape station-shape--plain" />
+                </svg>
+                移動候補
+              </li>
+              <li title="番号は手番の順。針の付いた大きい駒が手番のプレイヤー">
+                <svg width={20} height={20} viewBox="-12 -12 24 24" aria-hidden="true">
+                  <circle r={10} className="player-token legend-token" />
+                  <text y={4} textAnchor="middle" className="player-token-number">
+                    1
+                  </text>
+                </svg>
+                プレイヤーの駒
+              </li>
+              {lines.length === 0 && (
+                <li title="駅と駅の接続。1区間で1マス進む">
+                  <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+                    <line x1={2} y1={10} x2={18} y2={10} className="legend-route" />
+                  </svg>
+                  路線
+                </li>
+              )}
+              {hasWalkTransfers && (
+                <li title="別マスの駅どうしの乗換。1マスとして数える">
+                  <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+                    <line x1={2} y1={10} x2={18} y2={10} className="legend-walk" />
+                  </svg>
+                  徒歩乗換
+                </li>
+              )}
+              {hasStubs && (
+                <li title="線路はこの先も続くが、ゲームの範囲はここまで">
+                  <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+                    <line x1={2} y1={10} x2={18} y2={10} className="legend-stub" />
+                  </svg>
+                  範囲外へ続く
+                </li>
+              )}
+            </ul>
+          ) : (
+            <div className="map-legend-lines">
+              <p className="map-legend-hint">選ぶとその路線だけを強調します</p>
+              <ul aria-label="路線">
+                {lines.map((line) => {
+                  const selected = highlightLineId === line.id;
+                  return (
+                    <li key={line.id}>
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        className={selected ? 'is-selected' : undefined}
+                        onClick={() => onHighlightLine(selected ? null : line.id)}
+                      >
+                        <span className="legend-line-sample" style={{ background: line.color }} />
+                        <LineBadge line={line} />
+                        {line.name}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
       )}
       <div className="map-legend-footer">
+        {highlighted && (
+          <button
+            type="button"
+            className="map-tool map-tool--small"
+            onClick={() => onHighlightLine(null)}
+          >
+            <Icon name="close" size={14} />
+            {highlighted.name}の強調を解除
+          </button>
+        )}
         <button
           type="button"
           className="map-tool map-tool--small"
