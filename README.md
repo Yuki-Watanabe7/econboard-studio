@@ -18,6 +18,8 @@
 
 ## 起動方法
 
+Node.js 22.12 以上が必要です(テストランナーの Vitest 5 の要件。CI は Node 24 を使用)。
+
 ```bash
 npm install
 npm run dev      # 開発サーバ起動(http://localhost:5173)
@@ -415,3 +417,4 @@ src/
 - 物件の売却(銀行への返却)は未実装
 - セットアップ画面で選べる年数は1年と3年のみ(`createInitialState` / boardgame.io の setupData では任意の正の整数を指定できる)。開始月は4月固定
 - ゲームの保存・再開は未対応。セットアップに戻ると進行中のゲームは破棄される
+- `npm audit` で boardgame.io 0.50.2(最新版)の依存に11件の脆弱性が報告される(2026-12-27 時点。high 5・moderate 3・low 3)。対象は Koa / Socket.IO サーバー系(`boardgame.io/server` 専用)と Svelte(boardgame.io の開発用 Debug パネル)、Cookie 処理(Lobby 専用)。ローカルプレイではいずれも実行されないため現状は許容している。修正版の boardgame.io は出ておらず、`npm audit fix --force` が提案する 0.22.1 は大幅な旧版なので適用しない。マルチプレイヤー化でサーバーを動かす前に、依存の差し替えか boardgame.io 自体の置き換えを判断する
