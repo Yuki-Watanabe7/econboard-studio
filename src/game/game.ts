@@ -172,7 +172,7 @@ const forceBankruptcy: Move<GameState> = ({ G }, playerId: PlayerId) => {
 export const EconBoardGame: Game<GameState> = {
   name: 'econboard',
 
-  // setupData で gameLengthYears 等を注入できる(将来のセットアップ UI 用)
+  // setupData でシナリオ・ゲーム年数等を注入する(セットアップ画面の選択は setup.ts の toInitialStateOptions で変換)
   // 乱数は最初の目的地の抽選に使う
   setup: ({ ctx, random }, setupData?: InitialStateOptions) =>
     createInitialState(ctx.numPlayers, setupData, () => random.Number()),

@@ -18,7 +18,7 @@
     "boardgame.io": "^0.50.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "zod": "^3.24.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
@@ -31,7 +31,7 @@
     "prettier": "^3.4.2",
     "typescript": "~5.7.3",
     "typescript-eslint": "^8.20.0",
-    "vite": "^6.0.7",
-    "vitest": "^3.0.4"
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
   }
 }

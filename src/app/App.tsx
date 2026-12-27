@@ -1,59 +1,79 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Client } from 'boardgame.io/react';
-import { scenarioDefinitions } from '../game/data/scenarios';
 import { EconBoardGame } from '../game/game';
-import { GameBoard } from '../components/GameBoard';
+import { listScenarios } from '../game/scenarios';
+import { DEFAULT_GAME_SETUP, toInitialStateOptions, type GameSetup } from '../game/setup';
+import { GameBoard, type GameSession } from '../components/GameBoard';
+import { SetupScreen } from '../components/SetupScreen';
+
+const scenarios = listScenarios();
+
+/** 選択した設定でローカル(ホットシート)クライアントを作る */
+function createGameClient(setup: GameSetup, seed: string) {
+  const options = toInitialStateOptions(setup);
+  return Client({
+    game: {
+      ...EconBoardGame,
+      seed,
+      setup: (ctx) => EconBoardGame.setup!(ctx, options),
+    },
+    board: GameBoard,
+    numPlayers: setup.numPlayers,
+    debug: false,
+  });
+}
+
+interface ActiveGame {
+  session: GameSession;
+  /** このゲーム専用の boardgame.io クライアント。開始のたびに作り直し、前回の状態を引き継がない */
+  GameClient: ReturnType<typeof createGameClient>;
+}
+
+/** 乱数シードを自動で決める(UI 層のためゲームルールの純粋性には影響しない) */
+function generateSeed(): string {
+  return Math.random().toString(36).slice(2, 8);
+}
 
 /**
- * エントリ画面。人数選択後にローカル(ホットシート)クライアントを起動する。
+ * エントリ画面。セットアップ画面でシナリオ・人数・年数を選び、ローカルクライアントを起動する。
+ * ゲーム終了後(または途中で破棄して)セットアップに戻ると、前回の選択を残したまま次のゲームを始められる。
+ * `?scenario=<ID>` を付けて開くと、そのシナリオを選んだ状態で始まる。
  * boardgame.io 付属のデバッグパネルは使わず、自前の DebugPanel を使う。
  */
 export function App() {
-  const [numPlayers, setNumPlayers] = useState<number | null>(null);
+  const [requestedId] = useState(() => new URLSearchParams(window.location.search).get('scenario'));
+  const [setup, setSetup] = useState<GameSetup>(() => ({
+    ...DEFAULT_GAME_SETUP,
+    scenarioId: scenarios.find((s) => s.id === requestedId)?.id ?? DEFAULT_GAME_SETUP.scenarioId,
+  }));
+  const [seed, setSeed] = useState('');
+  const [game, setGame] = useState<ActiveGame | null>(null);
 
-  const requestedId = new URLSearchParams(window.location.search).get('scenario');
-  const scenario = scenarioDefinitions.find((s) => s.id === requestedId);
-
-  const GameClient = useMemo(() => {
-    if (numPlayers === null) return null;
-    return Client({
-      game: scenario
-        ? {
-            ...EconBoardGame,
-            setup: (ctx) => EconBoardGame.setup!(ctx, { scenarioId: scenario.id }),
-          }
-        : EconBoardGame,
-      board: GameBoard,
-      numPlayers,
-      debug: false,
-    });
-  }, [numPlayers, scenario]);
-
-  if (requestedId !== null && !scenario) {
+  if (requestedId !== null && !scenarios.some((s) => s.id === requestedId)) {
     return (
       <div className="setup-screen">
         <p>指定されたシナリオが見つかりません。</p>
-        <a href={window.location.pathname}>通常のゲームを開く</a>
+        <a href={window.location.pathname}>セットアップ画面を開く</a>
       </div>
     );
   }
 
-  if (GameClient === null) {
+  if (game === null) {
     return (
-      <div className="setup-screen">
-        <h1>EconBoard Studio</h1>
-        <p>編集可能な経済ボードゲーム基盤(開発版)</p>
-        <p>プレイ人数を選んでください</p>
-        <div className="setup-buttons">
-          {[2, 3, 4].map((n) => (
-            <button key={n} onClick={() => setNumPlayers(n)}>
-              {n}人でプレイ
-            </button>
-          ))}
-        </div>
-      </div>
+      <SetupScreen
+        scenarios={scenarios}
+        setup={setup}
+        seed={seed}
+        onChange={setSetup}
+        onSeedChange={setSeed}
+        onStart={() => {
+          const session = { seed: seed.trim() || generateSeed(), startedAt: Date.now() };
+          setGame({ session, GameClient: createGameClient(setup, session.seed) });
+        }}
+      />
     );
   }
 
-  return <GameClient />;
+  const { GameClient, session } = game;
+  return <GameClient session={session} onExitToSetup={() => setGame(null)} />;
 }

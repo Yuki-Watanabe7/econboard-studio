@@ -17,6 +17,11 @@ export function getScenario(id: string): GameScenario {
   return scenario;
 }
 
+/** 選択画面用: 登録済みシナリオの ID と表示名(登録順) */
+export function listScenarios(): { id: string; name: string }[] {
+  return [...scenarios.values()].map(({ id, name }) => ({ id, name }));
+}
+
 export function getGameScenario(state: { scenarioId?: string; map: GameMap }): GameScenario {
   if (state.scenarioId !== undefined) return getScenario(state.scenarioId);
   // シナリオ選択導入前の状態は、当時のマップ ID が一致する場合に限り識別できる。

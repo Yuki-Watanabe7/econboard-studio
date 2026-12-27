@@ -131,6 +131,17 @@ export function advanceMonth(state: GameState, random: () => number): GameState 
   return settleMonth({ ...state, currentMonth: state.currentMonth + 1 });
 }
 
+/**
+ * ゲーム終了までに残っている月数(現在の月を含む)。
+ * 最終年(gameLengthYears 年目)の12月の手番一巡後、年次決算をもって終了する。終了後は 0。
+ */
+export function countRemainingMonths(
+  state: Pick<GameState, 'currentYear' | 'currentMonth' | 'gameLengthYears' | 'gameOver'>,
+): number {
+  if (state.gameOver) return 0;
+  return (state.gameLengthYears - state.currentYear) * 12 + (12 - state.currentMonth) + 1;
+}
+
 /** 手番終了時の共通処理。ターン番号を進め、一巡していれば月も進める */
 export function endPlayerTurn(
   state: GameState,
