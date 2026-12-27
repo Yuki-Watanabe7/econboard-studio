@@ -1,9 +1,41 @@
 import type { FocusEvent, KeyboardEvent } from 'react';
-import type { Player, Station } from '../game/types';
+import type { PlayerId, Station } from '../game/types';
 import { playerColor } from './constants';
 import type { PlacedLabel } from './map/labels';
-import { markerKind, markerRadius } from './map/markers';
+import { markerKind, markerRadius, type MarkerKind } from './map/markers';
 import { StationMark } from './StationMark';
+
+/** 所有状況の玉を並べる高さ(駅マークの下辺に重ねる)。駅名の位置計算に響かないよう半径の内側に置く */
+const PIP_Y: Record<MarkerKind, number> = {
+  plain: 8,
+  property: 12,
+  event: 12.5,
+  cashEvent: 11.5,
+  item: 12,
+  shop: 11.5,
+};
+const PIP_SPACING = 7.6;
+
+/**
+ * 駅にある物件の所有状況(物件1件につき玉1つ)。所有者のプレイヤー色で塗り、未所有は白抜き。
+ * 盤面を埋め尽くさないよう、駅マークの下辺に小さく重ねる。
+ */
+function OwnershipPips({ kind, owners }: { kind: MarkerKind; owners: (PlayerId | null)[] }) {
+  const start = -((owners.length - 1) * PIP_SPACING) / 2;
+  return (
+    <g className="station-pips" transform={`translate(0 ${PIP_Y[kind]})`}>
+      {owners.map((owner, i) => (
+        <circle
+          key={i}
+          cx={start + i * PIP_SPACING}
+          r={3.4}
+          className={owner ? 'station-pip station-pip--owned' : 'station-pip'}
+          style={owner ? { fill: playerColor(owner) } : undefined}
+        />
+      ))}
+    </g>
+  );
+}
 
 interface StationViewProps {
   station: Station;
@@ -18,8 +50,10 @@ interface StationViewProps {
   /** 選択中(移動先の候補として見ている駅、または情報を表示中の駅) */
   isSelected: boolean;
   isDestination: boolean;
-  playersHere: Player[];
-  currentPlayerId: string;
+  /** 駅にある物件の主な業種(物件駅の絵柄)。省略時は共通の建物 */
+  category?: string;
+  /** 駅にある物件の所有者(物件の順、未所有は null)。省略時は所有状況を出さない */
+  owners?: (PlayerId | null)[];
   /** 読み上げ・ツールチップ用の説明(種別・物件数など) */
   description: string;
   onSelect?: (stationId: string) => void;
@@ -28,7 +62,8 @@ interface StationViewProps {
 
 /**
  * SVG 上の駅1つ。重なりやすい印は半径を変えて同心円に分ける:
- * 駅マーク → 目的地(朱の輪と旗) → 移動候補・選択中(青の輪) → 駒(マークの上)。
+ * 駅マーク(+物件の所有状況の玉) → 目的地(朱の輪と旗) → 移動候補・選択中(青の輪)。
+ * 駒は駅とは別の層(PieceLayer)で駅マークの上に描く。
  * 移動先の選択中は候補以外を薄くし、操作対象から外す(誤選択の防止)。
  */
 export function StationView({
@@ -40,8 +75,8 @@ export function StationView({
   isCandidate,
   isSelected,
   isDestination,
-  playersHere,
-  currentPlayerId,
+  category,
+  owners,
   description,
   onSelect,
   onFocusCandidate,
@@ -68,11 +103,6 @@ export function StationView({
     }
   };
 
-  // 手番プレイヤーの駒を中央に大きく置き、他の駒を左右に並べる
-  const current = playersHere.find((p) => p.id === currentPlayerId);
-  const others = playersHere.filter((p) => p.id !== currentPlayerId);
-  const tokenY = -(radius + 17);
-
   return (
     <g
       className={classes}
@@ -96,7 +126,12 @@ export function StationView({
             </>
           )}
           {isSelected && !isCandidate && <circle r={radius + 9} className="station-inspect-ring" />}
-          <StationMark kind={kind} hasProperties={station.propertyIds.length > 0} />
+          <StationMark
+            kind={kind}
+            hasProperties={station.propertyIds.length > 0}
+            category={category}
+          />
+          {owners && owners.length > 0 && <OwnershipPips kind={kind} owners={owners} />}
         </g>
         {isDestination && (
           <g className="station-destination">
@@ -108,32 +143,6 @@ export function StationView({
             />
           </g>
         )}
-        {current && (
-          <g className="player-pin" transform={`translate(0 ${tokenY})`}>
-            <path d="M-5 7 L0 15 L5 7 Z" fill={playerColor(current.id)} />
-            <circle r={10.5} className="player-token" fill={playerColor(current.id)} />
-            <text y={4} textAnchor="middle" className="player-token-number">
-              {Number(current.id) + 1}
-            </text>
-          </g>
-        )}
-        {others.map((player, i) => {
-          const side = i % 2 === 0 ? 1 : -1;
-          const step = Math.floor(i / 2) + 1;
-          const dx = current ? side * (step * 17 + 2) : (i - (others.length - 1) / 2) * 17;
-          return (
-            <g key={player.id} transform={`translate(${dx} ${tokenY + (current ? 3 : 0)})`}>
-              <circle r={8} className="player-token" fill={playerColor(player.id)} />
-              <text
-                y={3.5}
-                textAnchor="middle"
-                className="player-token-number player-token-number--small"
-              >
-                {Number(player.id) + 1}
-              </text>
-            </g>
-          );
-        })}
       </g>
       {label && (
         <text

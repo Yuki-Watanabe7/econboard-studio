@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { isItemUsableNow } from '../game/rules/items';
 import { sampleItems } from '../game/sampleData';
 import type { GameState, TurnStage } from '../game/types';
+import { PlayerPieceIcon } from './art/PlayerPiece';
 import { playerColor } from './constants';
 import { DiceFace } from './DiceFace';
 import { Icon } from './Icon';
@@ -83,9 +84,7 @@ export function ActionDock({
     >
       <div className="action-dock-head">
         <div className="action-dock-title">
-          <span className="player-token-badge" aria-hidden="true">
-            {Number(currentPlayerId) + 1}
-          </span>
+          <PlayerPieceIcon playerId={currentPlayerId} size={28} />
           {player?.name} の手番
         </div>
         <ol className="turn-steps" aria-label="手番の進み具合">

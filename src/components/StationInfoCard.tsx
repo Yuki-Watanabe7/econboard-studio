@@ -10,6 +10,8 @@ interface StationInfoCardProps {
   map: GameMap;
   model: RouteModel;
   stationId: StationId;
+  /** 物件駅の業種(駅マークの絵柄)。盤面と同じ印を出すために使う */
+  category?: string;
   isDestination: boolean;
   /** 移動先を選んでいる最中なら、候補かどうかを示す */
   candidate?: boolean;
@@ -24,6 +26,7 @@ export function StationInfoCard({
   map,
   model,
   stationId,
+  category,
   isDestination,
   candidate,
   onClose,
@@ -40,7 +43,7 @@ export function StationInfoCard({
   return (
     <div className="station-info" aria-live="polite" aria-label={`${station.name} の駅情報`}>
       <div className="station-info-head">
-        <StationMarkIcon kind={markerKind(station)} size={22} />
+        <StationMarkIcon kind={markerKind(station)} category={category} size={22} />
         <strong>{station.name}</strong>
         <span className="station-info-region">{region?.name ?? station.regionId}</span>
         <button

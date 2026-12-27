@@ -141,6 +141,14 @@ export function markerScale(scale: number): number {
   return Math.min(1.7, Math.max(1, (0.9 / scale) ** 0.6));
 }
 
+/**
+ * 盤面の駒の倍率。駒は盤面で最も大事な印なので、駅マーク(markerScale)よりさらに少し大きくし、
+ * 地図全体を見渡す倍率でも誰がどこにいるかを見分けられるようにする。
+ */
+export function pieceScale(scale: number): number {
+  return markerScale(scale) * Math.min(1.45, Math.max(1, (0.6 / scale) ** 0.4));
+}
+
 /** ラベル配置などの再計算を間引くため、倍率を 1/4 段(2^(1/4))刻みに丸める */
 export function scaleBucket(scale: number): number {
   return 2 ** (Math.round(Math.log2(scale) * 4) / 4);

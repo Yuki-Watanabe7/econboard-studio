@@ -478,12 +478,8 @@ input {
   padding-left: 3px;
 }
 
-.segment-tokens span {
-  width: 11px;
-  height: 11px;
-  margin-left: -3px;
-  border-radius: 50%;
-  border: 1.5px solid var(--ink-850);
+.segment-tokens .piece-icon {
+  margin-left: -1px;
 }
 
 .setup-options {
@@ -853,24 +849,6 @@ input {
   stroke-width: 1.3;
 }
 
-.station-building {
-  fill: none;
-  stroke: var(--map-ink);
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.station-glyph {
-  fill: #ffffff;
-  font-size: 14px;
-  font-weight: 800;
-  pointer-events: none;
-  paint-order: stroke;
-  stroke: rgba(20, 24, 40, 0.35);
-  stroke-width: 2px;
-}
-
 .station-name {
   fill: var(--map-ink);
   font-weight: 700;
@@ -987,30 +965,150 @@ input {
   stroke-width: 1.2;
 }
 
-/* 駒: 番号入りの円(路線・駅種別の色と形で区別する)。手番のプレイヤーは針の付いた大きい駒 */
-.player-token {
+/* --- 駒(components/art/PlayerPiece.tsx)。盤面でも操作パネルでも同じ形を使う --- */
+.piece-outline path {
+  fill: #ffffff;
   stroke: #ffffff;
-  stroke-width: 2.4;
-  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+  stroke-width: 3.6;
+  stroke-linejoin: round;
 }
 
-.player-pin,
-.player-token-number {
+.piece-outline .piece-outline-wire {
+  fill: none;
+  stroke-width: 4.4;
+  stroke-linecap: round;
+}
+
+.piece-halo path {
+  fill: var(--gold);
+  stroke: var(--gold);
+  stroke-width: 8.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.piece-halo .piece-halo-wire {
+  fill: none;
+  stroke-width: 7;
+}
+
+.piece-wire {
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.piece-glint {
+  fill: none;
+  stroke: #ffffff;
+  stroke-opacity: 0.55;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.piece-lamp {
+  stroke: rgba(10, 16, 34, 0.35);
+  stroke-width: 0.6;
+}
+
+.piece-plate {
+  fill: #ffffff;
+  stroke: rgba(10, 16, 34, 0.3);
+  stroke-width: 0.8;
+}
+
+.piece-number {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
-.player-token-number {
-  fill: #ffffff;
-  font-size: 12px;
-  font-weight: 800;
+.piece-retired-mark circle {
+  fill: var(--vermilion);
+  stroke: #ffffff;
+  stroke-width: 1.6;
 }
 
-.player-token-number--small {
-  font-size: 10px;
+.piece-retired-mark path {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
 }
 
-.legend-token {
-  fill: #e5484d;
+.piece-icon {
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+
+/* 盤面の駒の層: 駅マークの上の台(ホーム)に、番号順で左から並べる。操作は下の地図に通す */
+.piece-layer {
+  pointer-events: none;
+}
+
+.piece-stem {
+  stroke: var(--map-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.piece-platform {
+  fill: var(--map-ink);
+  stroke: #ffffff;
+  stroke-width: 1.4;
+}
+
+.map-piece-body {
+  filter: drop-shadow(0 1.5px 1.5px rgba(10, 16, 34, 0.45));
+}
+
+/* 手番の駒は金の縁取りで大きく、小さく弾ませる */
+.map-piece--active .map-piece-body {
+  animation: piece-bob 1.6s ease-in-out infinite;
+}
+
+@keyframes piece-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+/* 駅マークの業種の絵柄と、物件の所有状況の玉 */
+.station-category {
+  color: var(--map-ink);
+}
+
+.station-badge {
+  stroke-width: 2.2;
+}
+
+.station-pictogram {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.station-pip {
+  fill: #fffdf7;
+  stroke: var(--map-ink);
+  stroke-width: 1.5;
+}
+
+.station-pip--owned {
+  stroke-width: 1.6;
+}
+
+.legend-pips .station-pip {
+  stroke-width: 1.3;
 }
 
 @keyframes pulse {
@@ -1344,6 +1442,15 @@ input {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.map-legend-list .map-legend-wide {
+  grid-column: 1 / -1;
+}
+
+.legend-pieces {
+  display: inline-flex;
+  gap: 2px;
 }
 
 .map-legend-lines {
@@ -1851,18 +1958,47 @@ input {
   gap: 8px;
 }
 
+.property-main {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.property-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.art-tile {
+  flex: none;
+  border-radius: 11px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
 .property-name,
 .item-name {
   font-weight: 700;
 }
 
+/* 業種のチップ: 盤面の物件駅と同じ絵柄の記号に、業種の色を添える */
 .category-badge {
+  display: inline-flex;
   flex: none;
-  padding: 0 8px;
-  border: 1px solid var(--ink-600);
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 6px;
+  border: 1px solid color-mix(in srgb, var(--chip-color, var(--ink-600)) 70%, transparent);
   border-radius: 999px;
-  color: var(--text-muted);
+  background: color-mix(in srgb, var(--chip-color, var(--ink-600)) 18%, transparent);
+  color: var(--text);
   font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.category-badge .category-icon {
+  color: color-mix(in srgb, var(--chip-color, var(--text)) 45%, #ffffff);
 }
 
 .property-figures {
@@ -1930,13 +2066,36 @@ input {
   justify-content: flex-end;
 }
 
-.item-card > button {
+.item-card {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.item-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.item-body > button {
   align-self: flex-end;
 }
 
-.owner-tag {
+.player-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.85rem;
   font-weight: 700;
+}
+
+.trade-parties {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .price-trend {
@@ -2059,7 +2218,9 @@ input {
 }
 
 .player-card {
-  flex: 0 0 218px;
+  flex: 1 1 0;
+  min-width: 178px;
+  max-width: 236px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2078,7 +2239,7 @@ input {
 }
 
 .player-card--bankrupt {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 .player-card-head {
@@ -2095,19 +2256,8 @@ input {
   white-space: nowrap;
 }
 
-.player-token-badge {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border: 2px solid #ffffff;
-  border-radius: 50%;
-  background: var(--player-color);
-  color: #ffffff;
-  font-size: 0.72rem;
-  font-weight: 800;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+.player-card-piece {
+  margin: -6px 0 -2px;
 }
 
 .turn-pill {
@@ -2144,8 +2294,20 @@ input {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   color: var(--text-muted);
   font-size: 0.75rem;
+}
+
+.player-card-station {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-card-location .turn-pill {
+  margin-left: auto;
 }
 
 .player-card-stats {
@@ -2172,11 +2334,80 @@ input {
   color: var(--gold-strong);
 }
 
+/* 集めた物件(業種の記号と件数)と所持アイテム(記号と空き枠) */
+.player-card-collection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 20px;
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--ink-line);
+}
+
+.collection-properties,
+.collection-items {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collection-properties {
+  flex-wrap: wrap;
+}
+
+.collection-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px 0 3px;
+  border-radius: 999px;
+  background: var(--chip-color);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+.collection-empty {
+  color: var(--text-faint);
+  font-size: 0.68rem;
+}
+
+.collection-items {
+  flex: none;
+}
+
+.collection-item,
+.collection-slot {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+}
+
+.collection-item {
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.collection-slot {
+  border: 1px dashed var(--ink-600);
+}
+
 .action-dock {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 560px;
+  /* 長い案内文で幅が広がり、4人分のプレイヤー表示を押し出さないようにする(文は折り返す) */
+  max-width: 640px;
   padding: 8px 12px;
   border: 1px solid var(--ink-line);
   border-left: 4px solid var(--player-color, var(--gold));
@@ -2537,6 +2768,7 @@ input {
 
   .action-dock {
     min-width: 0;
+    max-width: none;
   }
 
   .game-header-sub {
@@ -2569,7 +2801,7 @@ input {
   }
 
   .player-card {
-    flex-basis: 180px;
+    min-width: 168px;
   }
 }
 
@@ -2590,7 +2822,8 @@ input {
 @media (prefers-reduced-motion: reduce) {
   .station-halo,
   .station-selected-outer,
-  .skyline-beacon {
+  .skyline-beacon,
+  .map-piece--active .map-piece-body {
     animation: none;
   }
 }

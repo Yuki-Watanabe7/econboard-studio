@@ -1,11 +1,12 @@
 import type { GameLogType, StationType } from '../game/types';
+import { pieceStyle, PIECE_STYLES } from './art/pieces';
 import type { IconName } from './Icon';
 
 /**
- * プレイヤーの表示色(playerID '0'〜'3' に対応)。
+ * プレイヤーの表示色(playerID '0'〜'3' に対応)。駒の車体色(art/pieces.ts)と同じ。
  * 明るい盤面と濃い操作パネルの両方で見分けられる彩度にしている。
  */
-export const PLAYER_COLORS = ['#e5484d', '#3e7bfa', '#2a9d68', '#f0a81c'];
+export const PLAYER_COLORS = PIECE_STYLES.map((s) => s.color);
 
 /** エコノポリスの地域色(盤面背景の街の広がりに使う) */
 export const REGION_COLORS: Record<string, string> = {
@@ -14,40 +15,31 @@ export const REGION_COLORS: Record<string, string> = {
   highland: '#c08a4e',
 };
 
-export const CATEGORY_LABELS: Record<string, string> = {
-  food: '飲食',
-  tourism: '観光',
-  industry: '工業',
-  retail: '小売',
-  tech: 'テック',
-};
-
-/** 駅マス種別の表示(盤面のマーク・凡例で共通)。normal は印を付けない */
+/**
+ * 駅マス種別の表示(盤面のマーク・凡例で共通)。normal は印を付けない。
+ * 形とピクトグラムは StationMark.tsx が描く(色は補助)。
+ */
 export const STATION_TYPE_STYLES: Record<
   Exclude<StationType, 'normal'>,
-  { label: string; glyph: string; color: string; description: string }
+  { label: string; color: string; description: string }
 > = {
   event: {
     label: '経済イベント',
-    glyph: '!',
     color: '#e0a106',
     description: '到着すると経済ニュースが発生',
   },
   cashEvent: {
     label: '所持金イベント',
-    glyph: 'G',
     color: '#10a191',
     description: '到着すると現金が増減',
   },
   item: {
     label: 'アイテム',
-    glyph: '?',
     color: '#7c5cdb',
     description: '到着するとアイテムを入手',
   },
   shop: {
     label: 'ショップ',
-    glyph: 'S',
     color: '#d6457f',
     description: '現金でアイテムを購入',
   },
@@ -67,7 +59,7 @@ export const LOG_ICONS: Record<GameLogType, IconName> = {
 };
 
 export function playerColor(playerId: string): string {
-  return PLAYER_COLORS[Number(playerId) % PLAYER_COLORS.length];
+  return pieceStyle(playerId).color;
 }
 
 /** 金額表示(例: 12,300G) */

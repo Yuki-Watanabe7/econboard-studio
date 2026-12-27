@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { summarizePlayRecords } from '../game/rules/playRecord';
 import type { GameState } from '../game/types';
 import type { GameSession } from './GameBoard';
+import { PlayerPieceIcon } from './art/PlayerPiece';
 import { formatMoney, playerColor } from './constants';
 import { Icon } from './Icon';
 import { Skyline, type SkylineFeatures } from './scenery/common';
@@ -73,9 +74,7 @@ export function GameOverPanel({
                 style={{ '--player-color': playerColor(entry.playerId) } as CSSProperties}
               >
                 <span className="final-rank">{entry.rank}位</span>
-                <span className="player-token-badge" aria-hidden="true">
-                  {Number(entry.playerId) + 1}
-                </span>
+                <PlayerPieceIcon playerId={entry.playerId} retired={entry.bankrupt} size={30} />
                 <span className="final-player">
                   <span className="player-name">{player?.name ?? entry.playerId}</span>
                   {record && (

@@ -1,6 +1,7 @@
 import type { GameState } from '../game/types';
 import { MAX_INVENTORY_SIZE, isInventoryFull } from '../game/rules/items';
 import { sampleItems, shopOffers } from '../game/sampleData';
+import { ItemTile } from './art/ItemArt';
 
 interface ShopPanelProps {
   G: GameState;
@@ -43,20 +44,23 @@ export function ShopPanel({ G, currentPlayerId, onBuy }: ShopPanelProps) {
                 : undefined;
           return (
             <li key={offer.itemId} className="item-card">
-              <div className="item-main">
-                <span className="item-name">{definition.name}</span>
-                <span className="shop-price">{offer.price.toLocaleString()}G</span>
+              <ItemTile definition={definition} size={48} className="item-art" />
+              <div className="item-body">
+                <div className="item-main">
+                  <span className="item-name">{definition.name}</span>
+                  <span className="shop-price">{offer.price.toLocaleString()}G</span>
+                </div>
+                <p className="item-description">{definition.description}</p>
+                <button
+                  type="button"
+                  className="button-primary button-small"
+                  disabled={!usable}
+                  onClick={() => onBuy(offer.itemId)}
+                  title={reason}
+                >
+                  購入する
+                </button>
               </div>
-              <p className="item-description">{definition.description}</p>
-              <button
-                type="button"
-                className="button-primary button-small"
-                disabled={!usable}
-                onClick={() => onBuy(offer.itemId)}
-                title={reason}
-              >
-                購入する
-              </button>
             </li>
           );
         })}

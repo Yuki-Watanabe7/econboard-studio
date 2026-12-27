@@ -1,7 +1,9 @@
 import type { GameState, Property, PropertyId } from '../game/types';
 import { calculatePropertyIncome } from '../game/rules/economy';
 import { formatRate } from '../game/rules/propertyValuation';
-import { CATEGORY_LABELS, formatMoney, playerColor } from './constants';
+import { CategoryBadge, CategoryTile } from './art/CategoryArt';
+import { PlayerTag } from './art/PlayerPiece';
+import { formatMoney, playerColor } from './constants';
 
 /** 基準価格からの変動表示(年次価格改定の結果)。変動がなければ何も出さない */
 function PriceTrend({ property }: { property: Property }) {
@@ -40,7 +42,7 @@ interface PropertyListProps {
   onBuy: (propertyId: PropertyId) => void;
 }
 
-/** 現在プレイヤーがいる駅の物件一覧と購入ボタン */
+/** 現在プレイヤーがいる駅の物件一覧と購入ボタン(物件ごとに業種の絵札を添える) */
 export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyListProps) {
   const player = G.players.find((p) => p.id === currentPlayerId);
   if (!player) return null;
@@ -69,10 +71,11 @@ export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyList
               style={owner ? { borderLeftColor: playerColor(owner.id) } : undefined}
             >
               <div className="property-main">
-                <span className="property-name">{property.name}</span>
-                <span className="category-badge">
-                  {CATEGORY_LABELS[property.category] ?? property.category}
-                </span>
+                <CategoryTile category={property.category} size={44} className="property-art" />
+                <div className="property-title">
+                  <span className="property-name">{property.name}</span>
+                  <CategoryBadge category={property.category} />
+                </div>
               </div>
               <div className="property-figures">
                 <div>
@@ -100,9 +103,7 @@ export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyList
               )}
               <div className="property-action">
                 {owner ? (
-                  <span className="owner-tag" style={{ color: playerColor(owner.id) }}>
-                    {owner.name} 所有
-                  </span>
+                  <PlayerTag playerId={owner.id} name={owner.name} suffix=" 所有" />
                 ) : canBuy ? (
                   <button
                     type="button"

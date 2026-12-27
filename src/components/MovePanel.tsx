@@ -1,15 +1,11 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { buildArrivalPreview, type ArrivalPreview } from '../game/rules/preview';
 import type { GameState, StationId } from '../game/types';
-import {
-  CATEGORY_LABELS,
-  STATION_TYPE_STYLES,
-  formatMoney,
-  formatPercent,
-  playerColor,
-} from './constants';
+import { CategoryBadge } from './art/CategoryArt';
+import { PlayerTag } from './art/PlayerPiece';
+import { STATION_TYPE_STYLES, formatMoney, formatPercent } from './constants';
 import { Icon } from './Icon';
-import { markerKind } from './map/markers';
+import { dominantCategory, markerKind } from './map/markers';
 import type { RouteModel } from './map/routeModel';
 import { normalizeSearchText } from './map/search';
 import { LineBadge } from './RouteLayer';
@@ -135,7 +131,11 @@ export function MovePanel({
                   aria-pressed={isSelected}
                   onClick={() => onSelect(p.station.id)}
                 >
-                  <StationMarkIcon kind={markerKind(p.station)} size={22} />
+                  <StationMarkIcon
+                    kind={markerKind(p.station)}
+                    category={dominantCategory(p.properties.map((x) => x.property))}
+                    size={22}
+                  />
                   <span className="candidate-name">{p.station.name}</span>
                   <span className="candidate-facts">
                     {p.isDestination && (
@@ -218,7 +218,11 @@ export function ArrivalDetails({
   return (
     <section className="sheet-section arrival" aria-label={`${station.name} に着いたら`}>
       <div className="arrival-head">
-        <StationMarkIcon kind={markerKind(station)} size={28} />
+        <StationMarkIcon
+          kind={markerKind(station)}
+          category={dominantCategory(preview.properties.map((x) => x.property))}
+          size={28}
+        />
         <div>
           <h3>{station.name}</h3>
           <span className="muted">{region?.name ?? station.regionId}</span>
@@ -294,9 +298,7 @@ export function ArrivalDetails({
                     <tr key={property.id}>
                       <th scope="row">
                         <span className="arrival-property">{property.name}</span>
-                        <span className="category-badge">
-                          {CATEGORY_LABELS[property.category] ?? property.category}
-                        </span>
+                        <CategoryBadge category={property.category} />
                       </th>
                       <td>{formatMoney(property.price)}</td>
                       <td title={`年間収益 ${formatMoney(income)}`}>
@@ -305,10 +307,11 @@ export function ArrivalDetails({
                       </td>
                       <td>
                         {owner ? (
-                          <span className="owner-tag" style={{ color: playerColor(owner.id) }}>
-                            {owner.name}
-                            {outlook === 'ownedBySelf' && '(自分)'}
-                          </span>
+                          <PlayerTag
+                            playerId={owner.id}
+                            name={owner.name}
+                            suffix={outlook === 'ownedBySelf' ? '(自分)' : undefined}
+                          />
                         ) : (
                           <span className={`outlook outlook--${outlook}`}>
                             {OUTLOOK_LABEL[outlook]}

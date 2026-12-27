@@ -1,6 +1,7 @@
 import type { GameState } from '../game/types';
 import { MAX_INVENTORY_SIZE, isItemUsableNow } from '../game/rules/items';
 import { sampleItems } from '../game/sampleData';
+import { ItemTile } from './art/ItemArt';
 
 interface ItemPanelProps {
   G: GameState;
@@ -8,7 +9,7 @@ interface ItemPanelProps {
   onUseItem: (instanceId: string) => void;
 }
 
-/** 現在手番のプレイヤーの所持アイテム一覧と使用ボタン */
+/** 現在手番のプレイヤーの所持アイテム一覧と使用ボタン(アイテムごとにカードの絵札を添える) */
 export function ItemPanel({ G, currentPlayerId, onUseItem }: ItemPanelProps) {
   const player = G.players.find((p) => p.id === currentPlayerId);
   if (!player) return null;
@@ -32,19 +33,22 @@ export function ItemPanel({ G, currentPlayerId, onUseItem }: ItemPanelProps) {
               !G.gameOver && !player.status.bankrupt && isItemUsableNow(definition, G.turnStage);
             return (
               <li key={inventoryItem.instanceId} className="item-card">
-                <div className="item-main">
-                  <span className="item-name">{definition.name}</span>
+                <ItemTile definition={definition} size={48} className="item-art" />
+                <div className="item-body">
+                  <div className="item-main">
+                    <span className="item-name">{definition.name}</span>
+                  </div>
+                  <p className="item-description">{definition.description}</p>
+                  <button
+                    type="button"
+                    className="button-secondary button-small"
+                    disabled={!usable}
+                    onClick={() => onUseItem(inventoryItem.instanceId)}
+                    title={usable ? undefined : '今のタイミングでは使用できない'}
+                  >
+                    使用する
+                  </button>
                 </div>
-                <p className="item-description">{definition.description}</p>
-                <button
-                  type="button"
-                  className="button-secondary button-small"
-                  disabled={!usable}
-                  onClick={() => onUseItem(inventoryItem.instanceId)}
-                  title={usable ? undefined : '今のタイミングでは使用できない'}
-                >
-                  使用する
-                </button>
               </li>
             );
           })}
