@@ -1,0 +1,74 @@
+import type { ReactNode } from 'react';
+import { Icon, type IconName } from './Icon';
+
+export type SideTab = 'property' | 'items' | 'trade' | 'log';
+
+const TABS: { id: SideTab; label: string; icon: IconName }[] = [
+  { id: 'property', label: '物件', icon: 'building' },
+  { id: 'items', label: 'アイテム', icon: 'bag' },
+  { id: 'trade', label: 'トレード', icon: 'exchange' },
+  { id: 'log', label: 'ログ', icon: 'news' },
+];
+
+interface SidePanelProps {
+  /** 開いているタブ。null なら閉じてタブの列だけを出す */
+  activeTab: SideTab | null;
+  onChange: (tab: SideTab | null) => void;
+  /** タブに添える件数・注意の印 */
+  badges: Partial<Record<SideTab, { text: string; alert?: boolean }>>;
+  children: ReactNode;
+}
+
+/**
+ * 物件・アイテム・トレード・ログを必要なときに開く右側のパネル。
+ * 閉じている間は盤面を広く使い、タブの列だけを残す。
+ */
+export function SidePanel({ activeTab, onChange, badges, children }: SidePanelProps) {
+  const active = TABS.find((t) => t.id === activeTab);
+  return (
+    <aside className={`side-panel ${active ? 'side-panel--open' : ''}`}>
+      <nav className="side-rail" aria-label="パネル">
+        {TABS.map((tab) => {
+          const badge = badges[tab.id];
+          const selected = tab.id === activeTab;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`side-rail-tab ${selected ? 'is-selected' : ''}`}
+              aria-pressed={selected}
+              onClick={() => onChange(selected ? null : tab.id)}
+            >
+              <Icon name={tab.icon} size={20} />
+              <span className="side-rail-label">{tab.label}</span>
+              {badge && (
+                <span className={`side-rail-badge ${badge.alert ? 'side-rail-badge--alert' : ''}`}>
+                  {badge.text}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+      {active && (
+        <div className="side-sheet" role="region" aria-label={active.label}>
+          <header className="side-sheet-head">
+            <h2>
+              <Icon name={active.icon} size={18} />
+              {active.label}
+            </h2>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => onChange(null)}
+              aria-label="パネルを閉じる"
+            >
+              <Icon name="close" />
+            </button>
+          </header>
+          <div className="side-sheet-body">{children}</div>
+        </div>
+      )}
+    </aside>
+  );
+}

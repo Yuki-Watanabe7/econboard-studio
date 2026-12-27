@@ -122,6 +122,7 @@ describe('シナリオ選択', () => {
         onTriggerEvent: vi.fn(),
         onTriggerCashEvent: vi.fn(),
         onForceBankruptcy: vi.fn(),
+        onClose: vi.fn(),
       }),
     );
     expect(panel).toContain('港の繁栄');
