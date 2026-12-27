@@ -10,7 +10,7 @@ import {
   type GameSetup,
 } from '../game/setup';
 import { BrandLockup } from './Brand';
-import { playerColor } from './constants';
+import { PlayerPieceIcon } from './art/PlayerPiece';
 import { Icon } from './Icon';
 import { MapThumbnail } from './MapThumbnail';
 import { getScenarioAppearance } from './scenery';
@@ -111,7 +111,7 @@ export function SetupScreen({
                   />
                   <span className="segment-tokens" aria-hidden="true">
                     {Array.from({ length: n }, (_, i) => (
-                      <span key={i} style={{ background: playerColor(String(i)) }} />
+                      <PlayerPieceIcon key={i} playerId={String(i)} size={17} />
                     ))}
                   </span>
                   {n}人

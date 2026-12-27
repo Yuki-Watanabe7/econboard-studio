@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { GameState, PropertyId } from '../game/types';
+import { PlayerTag } from './art/PlayerPiece';
 
 interface TradePanelProps {
   G: GameState;
@@ -49,8 +50,10 @@ export function TradePanel({
     return (
       <section className="sheet-section trade-offer">
         <h3>トレード提案(未解決)</h3>
-        <p>
-          {from?.name} → {to?.name}
+        <p className="trade-parties">
+          {from && <PlayerTag playerId={from.id} name={from.name} />}
+          <span aria-hidden="true">→</span>
+          {to && <PlayerTag playerId={to.id} name={to.name} />}
         </p>
         <p>提示: {describeSide(offer.offeredCash, offer.offeredPropertyIds)}</p>
         <p>要求: {describeSide(offer.requestedCash, offer.requestedPropertyIds)}</p>

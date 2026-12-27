@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import type { ScenarioGeography } from '../game/schema';
+import { CATEGORY_ORDER, categoryStyle } from './art/categories';
+import { PIECE_STYLES } from './art/pieces';
+import { PlayerPieceIcon } from './art/PlayerPiece';
 import { STATION_TYPE_STYLES } from './constants';
 import { Icon } from './Icon';
 import type { MarkerKind } from './map/markers';
@@ -53,37 +56,83 @@ export function MapLegend({
     setWasChoosing(choosing);
     if (choosing) setOpen(false);
   }
-  const [tab, setTab] = useState<'marks' | 'lines'>('marks');
-  const showTabs = lines.length > 0;
-  const current = showTabs ? tab : 'marks';
+  const [tab, setTab] = useState<'marks' | 'properties' | 'lines'>('marks');
+  const current = tab === 'lines' && lines.length === 0 ? 'marks' : tab;
   const highlighted = lines.find((l) => l.id === highlightLineId);
+  const tabs = [
+    ['marks', '記号'],
+    ['properties', '物件・駒'],
+    ...(lines.length > 0 ? [['lines', `路線 ${lines.length}`]] : []),
+  ] as [typeof tab, string][];
 
   return (
     <div className="map-legend">
       {open && (
         <div className="map-legend-panel">
-          {showTabs && (
-            <div className="map-legend-tabs" role="tablist" aria-label="凡例の種類">
-              {(
-                [
-                  ['marks', '記号'],
-                  ['lines', `路線 ${lines.length}`],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={current === id}
-                  className={current === id ? 'is-selected' : undefined}
-                  onClick={() => setTab(id)}
+          <div className="map-legend-tabs" role="tablist" aria-label="凡例の種類">
+            {tabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={current === id}
+                className={current === id ? 'is-selected' : undefined}
+                onClick={() => setTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {current === 'properties' ? (
+            <ul className="map-legend-list" aria-label="物件と駒の凡例">
+              {CATEGORY_ORDER.map((category) => {
+                const style = categoryStyle(category);
+                return (
+                  <li
+                    key={category}
+                    title={`物件駅の絵柄: 駅の物件で最も大きい業種(${style.motif})`}
+                  >
+                    <StationMarkIcon kind="property" category={category} />
+                    {style.label}
+                  </li>
+                );
+              })}
+              <li title="物件1件につき玉1つ。所有者の色で塗り、未所有は白">
+                <svg
+                  width={20}
+                  height={20}
+                  viewBox="-11 -10 22 20"
+                  aria-hidden="true"
+                  className="legend-pips"
                 >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {current === 'marks' ? (
+                  <circle
+                    cx={-6.5}
+                    r={3.1}
+                    className="station-pip station-pip--owned"
+                    style={{ fill: PIECE_STYLES[0].color }}
+                  />
+                  <circle
+                    r={3.1}
+                    className="station-pip station-pip--owned"
+                    style={{ fill: PIECE_STYLES[1].color }}
+                  />
+                  <circle cx={6.5} r={3.1} className="station-pip" />
+                </svg>
+                所有状況
+              </li>
+              <li
+                className="map-legend-wide"
+                title="色・形・番号で見分ける。金の縁取りで大きく描いた駒が手番。破産すると盤面から外れる"
+              >
+                <span className="legend-pieces" aria-hidden="true">
+                  {PIECE_STYLES.map((_, i) => (
+                    <PlayerPieceIcon key={i} playerId={String(i)} size={20} />
+                  ))}
+                </span>
+                プレイヤーの駒(大きい駒が手番)
+              </li>
+            </ul>
+          ) : current === 'marks' ? (
             <ul className="map-legend-list" aria-label="凡例">
               {MARKS.map((mark) => (
                 <li key={mark.kind} title={mark.description}>
@@ -107,13 +156,8 @@ export function MapLegend({
                 </svg>
                 移動候補
               </li>
-              <li title="番号は手番の順。針の付いた大きい駒が手番のプレイヤー">
-                <svg width={20} height={20} viewBox="-12 -12 24 24" aria-hidden="true">
-                  <circle r={10} className="player-token legend-token" />
-                  <text y={4} textAnchor="middle" className="player-token-number">
-                    1
-                  </text>
-                </svg>
+              <li title="色・形・番号で見分ける。金の縁取りで大きく描いた駒が手番(「物件・駒」に一覧)">
+                <PlayerPieceIcon playerId="0" size={20} />
                 プレイヤーの駒
               </li>
               {lines.length === 0 && (

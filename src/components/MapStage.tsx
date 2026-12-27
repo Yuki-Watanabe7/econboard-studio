@@ -12,10 +12,11 @@ import {
   type PointerEvent,
 } from 'react';
 import type { ScenarioGeography } from '../game/schema';
-import type { GameMap, Player, StationId } from '../game/types';
+import type { GameMap, Player, PlayerId, Property, StationId } from '../game/types';
 import { Icon } from './Icon';
 import { placeLabels, type Box, type LabelRequest } from './map/labels';
-import { describeStation, markerRadius } from './map/markers';
+import { describeStation, dominantCategory, markerRadius } from './map/markers';
+import { layoutPieces } from './map/pieces';
 import { buildRouteModel, type RouteModel } from './map/routeModel';
 import { buildSearchIndex } from './map/search';
 import {
@@ -25,6 +26,7 @@ import {
   labelFontSize,
   markerScale,
   panBy,
+  pieceScale,
   scaleBucket,
   scaleLimits,
   screenToMap,
@@ -35,6 +37,7 @@ import {
   type Size,
 } from './map/viewport';
 import { MapLegend } from './MapLegend';
+import { PieceLayer } from './PieceLayer';
 import { RouteLayer } from './RouteLayer';
 import { getScenarioAppearance } from './scenery';
 import { mapBounds, type Point } from './scenery/geometry';
@@ -56,7 +59,11 @@ interface MapStageProps {
   routeModel?: RouteModel;
   /** 盤面に表示するプレイヤー(破産者を除く) */
   players: Player[];
+  /** 物件(駅マークの業種の絵柄と所有状況に使う)。省略時は共通の建物の絵柄で、所有状況を出さない */
+  properties?: Property[];
   currentPlayerId: string;
+  /** 手番の駒を大きく目立たせるか(ゲーム終了後は false) */
+  showTurn?: boolean;
   /** 移動先の候補。空でなければ「移動先を選んでいる最中」として候補以外を操作対象から外す */
   reachableStationIds: StationId[];
   destinationStationId: StationId;
@@ -94,7 +101,9 @@ export function MapStage({
   geography,
   routeModel,
   players,
+  properties,
   currentPlayerId,
+  showTurn = true,
   reachableStationIds,
   destinationStationId,
   selectedStationId = null,
@@ -112,6 +121,27 @@ export function MapStage({
   );
   const searchIndex = useMemo(() => buildSearchIndex(map, model), [map, model]);
   const stationById = useMemo(() => new Map(map.stations.map((s) => [s.id, s])), [map]);
+  const stationPositions = useMemo(
+    () => new Map(map.stations.map((s) => [s.id, s.position])),
+    [map],
+  );
+  // 駅ごとの物件の業種(絵柄)と所有者。物件の順は駅データの propertyIds に合わせる
+  const stationArt = useMemo(() => {
+    const result = new Map<StationId, { category?: string; owners: (PlayerId | null)[] }>();
+    if (!properties) return result;
+    const byId = new Map(properties.map((p) => [p.id, p]));
+    for (const station of map.stations) {
+      const list = station.propertyIds
+        .map((id) => byId.get(id))
+        .filter((p): p is Property => p !== undefined);
+      if (list.length === 0) continue;
+      result.set(station.id, {
+        category: dominantCategory(list),
+        owners: list.map((p) => p.ownerPlayerId),
+      });
+    }
+    return result;
+  }, [map, properties]);
 
   const choosing = reachableStationIds.length > 0;
   const reachableKey = reachableStationIds.join(',');
@@ -366,6 +396,17 @@ export function MapStage({
   const bucket = scaleBucket(view?.scale ?? 1);
   const markScale = markerScale(bucket);
 
+  // 駒の並びは駒の倍率の座標で計算する(駅マークの半径を駒の座標に直して渡す)
+  const pieceK = pieceScale(bucket);
+  const pieceGroups = useMemo(
+    () =>
+      layoutPieces(players, showTurn ? currentPlayerId : null, (id) => {
+        const station = stationById.get(id);
+        return station ? (markerRadius(station) * markScale) / pieceK : 0;
+      }),
+    [players, currentPlayerId, showTurn, stationById, markScale, pieceK],
+  );
+
   const handleTap = (point: Point) => {
     const current = viewRef.current;
     const viewport = sizeRef.current;
@@ -511,10 +552,25 @@ export function MapStage({
       const half = 10 * markScale;
       obstacles.push({ x: badge.x - half, y: badge.y - half, width: half * 2, height: half * 2 });
     }
+    // 駒と台の下に駅名が隠れないようにする(その駅自身の駅名も避ける)
+    for (const group of pieceGroups) {
+      const at = stationById.get(group.stationId)?.position;
+      if (!at) continue;
+      const { box } = group;
+      obstacles.push({
+        x: at.x + box.x * pieceK,
+        y: at.y + box.y * pieceK,
+        width: box.width * pieceK,
+        height: box.height * pieceK,
+      });
+    }
     return placeLabels(requests, fontSize, obstacles);
   }, [
     map,
     model,
+    pieceGroups,
+    pieceK,
+    stationById,
     markScale,
     fontSize,
     candidateSet,
@@ -555,8 +611,8 @@ export function MapStage({
         isCandidate={candidateSet.has(station.id)}
         isSelected={station.id === selectedCandidate || station.id === infoId}
         isDestination={station.id === destinationStationId}
-        playersHere={players.filter((p) => p.currentStationId === station.id)}
-        currentPlayerId={currentPlayerId}
+        category={stationArt.get(station.id)?.category}
+        owners={stationArt.get(station.id)?.owners}
         description={describeStation(station, station.id === destinationStationId)}
         onSelect={selectStation}
         onFocusCandidate={handleCandidateFocus}
@@ -573,8 +629,7 @@ export function MapStage({
     infoId,
     currentStationId,
     destinationStationId,
-    players,
-    currentPlayerId,
+    stationArt,
     selectStation,
     handleCandidateFocus,
   ]);
@@ -607,6 +662,12 @@ export function MapStage({
           {scenery}
           {routes}
           <g className="stations">{stations}</g>
+          <PieceLayer
+            groups={pieceGroups}
+            stationPositions={stationPositions}
+            players={players}
+            scale={pieceK}
+          />
         </svg>
       </div>
 
@@ -614,6 +675,7 @@ export function MapStage({
         <StationSearch
           map={map}
           index={searchIndex}
+          categoryOf={(id) => stationArt.get(id)?.category}
           candidateIds={reachableStationIds}
           onPick={(id) => {
             selectStation(id);
@@ -697,6 +759,7 @@ export function MapStage({
             map={map}
             model={model}
             stationId={infoId}
+            category={stationArt.get(infoId)?.category}
             isDestination={infoId === destinationStationId}
             candidate={choosing ? candidateSet.has(infoId) : undefined}
             onClose={() => setInfoId(null)}

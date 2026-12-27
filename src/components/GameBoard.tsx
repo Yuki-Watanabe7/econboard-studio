@@ -73,6 +73,8 @@ export function GameBoard({
     [G.map, scenario.geography, appearance],
   );
   const choosing = !G.gameOver && G.turnStage === 'awaitingDestination';
+  // 破産したプレイヤーの駒は盤面から外す(プレイヤー一覧では灰色の駒で示す)
+  const boardPlayers = useMemo(() => G.players.filter((p) => !p.status.bankrupt), [G.players]);
   const selectedCandidate =
     choosing && selectedStationId && G.reachableStationIds.includes(selectedStationId)
       ? selectedStationId
@@ -156,8 +158,10 @@ export function GameBoard({
             scenarioId={scenario.id}
             geography={scenario.geography}
             routeModel={routeModel}
-            players={G.players.filter((p) => !p.status.bankrupt)}
+            players={boardPlayers}
+            properties={G.properties}
             currentPlayerId={currentPlayerId}
+            showTurn={!G.gameOver}
             reachableStationIds={choosing ? G.reachableStationIds : []}
             destinationStationId={G.currentDestinationStationId}
             selectedStationId={selectedStationId}

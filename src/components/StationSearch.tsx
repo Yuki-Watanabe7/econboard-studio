@@ -11,13 +11,21 @@ interface StationSearchProps {
   /** 移動先を選んでいる最中なら候補の駅に印を付ける */
   candidateIds: StationId[];
   onPick: (stationId: StationId) => void;
+  /** 物件駅の業種(駅マークの絵柄)。盤面と同じ印を出すために使う */
+  categoryOf?: (stationId: StationId) => string | undefined;
 }
 
 /**
  * 駅名・構成駅名・駅番号で探して、その駅へ地図を動かす検索欄(コンボボックス)。
  * ↑↓で候補を選び Enter で決定、Esc で閉じる。
  */
-export function StationSearch({ map, index, candidateIds, onPick }: StationSearchProps) {
+export function StationSearch({
+  map,
+  index,
+  candidateIds,
+  onPick,
+  categoryOf,
+}: StationSearchProps) {
   const listId = useId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -94,7 +102,13 @@ export function StationSearch({ map, index, candidateIds, onPick }: StationSearc
                 }}
                 onMouseEnter={() => setActive(i)}
               >
-                {station && <StationMarkIcon kind={markerKind(station)} size={18} />}
+                {station && (
+                  <StationMarkIcon
+                    kind={markerKind(station)}
+                    category={categoryOf?.(station.id)}
+                    size={18}
+                  />
+                )}
                 <span className="station-search-name">{hit.entry.name}</span>
                 {hit.matched && <span className="station-search-alias">{hit.matched}</span>}
                 {candidate && <span className="candidate-tag">候補</span>}

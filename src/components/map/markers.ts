@@ -1,4 +1,4 @@
-import type { Station, StationType } from '../../game/types';
+import type { Property, Station, StationType } from '../../game/types';
 import { STATION_TYPE_STYLES } from '../constants';
 
 /**
@@ -39,4 +39,23 @@ export function describeStation(
   parts.push(station.propertyIds.length > 0 ? `物件${station.propertyIds.length}件` : '物件なし');
   if (isDestination) parts.push('目的地');
   return parts.join('・');
+}
+
+/**
+ * 駅の物件駅マークに描く業種。駅にある物件のうち基準価格の合計が最も大きいカテゴリ
+ * (その街の主な産業)を選び、同額なら先に現れたカテゴリにする。物件がなければ undefined。
+ * 基準価格はゲーム中に変わらないため、価格改定で絵柄が入れ替わることはない。
+ */
+export function dominantCategory(
+  properties: Pick<Property, 'category' | 'basePrice'>[],
+): string | undefined {
+  const totals = new Map<string, number>();
+  for (const property of properties) {
+    totals.set(property.category, (totals.get(property.category) ?? 0) + property.basePrice);
+  }
+  let best: string | undefined;
+  for (const [category, total] of totals) {
+    if (best === undefined || total > totals.get(best)!) best = category;
+  }
+  return best;
 }
