@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import { getGameScenario } from '../game/scenarios';
 import { countRemainingMonths } from '../game/rules/settlement';
-import type { GameState } from '../game/types';
+import type { GameState, StationId, TurnStage } from '../game/types';
 import { ActionDock } from './ActionDock';
 import { DebugPanel } from './DebugPanel';
 import { GameHeader } from './GameHeader';
 import { GameLog } from './GameLog';
 import { GameOverPanel } from './GameOverPanel';
 import { ItemPanel } from './ItemPanel';
+import { buildRouteModel } from './map/routeModel';
 import { MapStage, type FocusRequest } from './MapStage';
+import { MovePanel } from './MovePanel';
 import { PlayerSummary } from './PlayerSummary';
 import { PropertyList } from './PropertyList';
 import { ShopPanel } from './ShopPanel';
@@ -49,10 +51,14 @@ export function GameBoard({
   onReplay,
   debugEnabled = false,
 }: GameBoardProps) {
-  const [sideTab, setSideTab] = useState<SideTab | null>(null);
+  const [sideTab, setSideTab] = useState<SideTab | null>(
+    !G.gameOver && G.turnStage === 'awaitingDestination' ? 'move' : null,
+  );
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [resultOpen, setResultOpen] = useState(true);
   const [debugOpen, setDebugOpen] = useState(false);
+  /** 盤面・移動先パネルで選んでいる駅。移動先を選んでいる間は候補の比較に使う(選ぶだけでは移動しない) */
+  const [selectedStationId, setSelectedStationId] = useState<StationId | null>(null);
 
   const currentPlayerId = ctx.currentPlayer;
   const currentPlayer = G.players.find((p) => p.id === currentPlayerId);
@@ -62,6 +68,34 @@ export function GameBoard({
   const currentStation = G.map.stations.find((s) => s.id === currentPlayer?.currentStationId);
   const propertiesHere = G.properties.filter((p) => p.stationId === currentStation?.id);
   const atShop = !G.gameOver && G.turnStage === 'arrived' && currentStation?.stationType === 'shop';
+  const routeModel = useMemo(
+    () => buildRouteModel(G.map, scenario.geography, appearance.lineStyles, appearance.lineStubs),
+    [G.map, scenario.geography, appearance],
+  );
+  const choosing = !G.gameOver && G.turnStage === 'awaitingDestination';
+  const selectedCandidate =
+    choosing && selectedStationId && G.reachableStationIds.includes(selectedStationId)
+      ? selectedStationId
+      : null;
+
+  // 手番の段階が変わったらパネルを合わせる: サイコロ後は「移動先」を開き、到着後は物件を見せる
+  const [prevStage, setPrevStage] = useState<TurnStage | 'over'>(G.gameOver ? 'over' : G.turnStage);
+  const stage = G.gameOver ? 'over' : G.turnStage;
+  if (prevStage !== stage) {
+    setPrevStage(stage);
+    if (stage === 'awaitingDestination') {
+      setSelectedStationId(null);
+      setSideTab('move');
+    } else if (prevStage === 'awaitingDestination') {
+      setSideTab(stage === 'arrived' && propertiesHere.length > 0 ? 'property' : null);
+    } else if (sideTab === 'move') {
+      setSideTab(null);
+    }
+  }
+
+  const confirmMove = () => {
+    if (selectedCandidate) moves.moveTo(selectedCandidate);
+  };
 
   const exitToSetup = () => {
     // ゲーム途中の設定変更は新規ゲーム扱い。進行中の状態は保存しない
@@ -88,6 +122,8 @@ export function GameBoard({
     badges.items = { text: '店', alert: true };
   }
   if (G.pendingTradeOffer) badges.trade = { text: '!', alert: true };
+  if (choosing)
+    badges.move = { text: String(G.reachableStationIds.length), alert: !selectedCandidate };
 
   return (
     <div className="game-screen" data-scenario={scenario.id}>
@@ -119,12 +155,14 @@ export function GameBoard({
             map={G.map}
             scenarioId={scenario.id}
             geography={scenario.geography}
+            routeModel={routeModel}
             players={G.players.filter((p) => !p.status.bankrupt)}
             currentPlayerId={currentPlayerId}
-            reachableStationIds={G.turnStage === 'awaitingDestination' ? G.reachableStationIds : []}
+            reachableStationIds={choosing ? G.reachableStationIds : []}
             destinationStationId={G.currentDestinationStationId}
+            selectedStationId={selectedStationId}
+            onSelectStation={setSelectedStationId}
             focusRequest={focusRequest}
-            onStationClick={(stationId) => moves.moveTo(stationId)}
           />
           {G.gameOver && (
             <GameOverPanel
@@ -149,7 +187,22 @@ export function GameBoard({
           )}
         </main>
 
-        <SidePanel activeTab={sideTab} onChange={setSideTab} badges={badges}>
+        <SidePanel
+          activeTab={sideTab}
+          onChange={setSideTab}
+          badges={badges}
+          hiddenTabs={choosing ? [] : ['move']}
+        >
+          {sideTab === 'move' && choosing && (
+            <MovePanel
+              G={G}
+              currentPlayerId={currentPlayerId}
+              routeModel={routeModel}
+              selectedStationId={selectedCandidate}
+              onSelect={setSelectedStationId}
+              onConfirm={confirmMove}
+            />
+          )}
           {sideTab === 'property' && (
             <PropertyList
               G={G}
@@ -194,6 +247,12 @@ export function GameBoard({
           G={G}
           currentPlayerId={currentPlayerId}
           onRoll={() => moves.rollAndMove()}
+          selectedStationName={
+            selectedCandidate
+              ? G.map.stations.find((st) => st.id === selectedCandidate)?.name
+              : undefined
+          }
+          onConfirmMove={confirmMove}
           onEndTurn={() => moves.endTurn()}
           onOpenTab={setSideTab}
           onShowResult={() => setResultOpen(true)}

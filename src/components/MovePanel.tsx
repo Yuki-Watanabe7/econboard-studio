@@ -1,0 +1,339 @@
+import { useMemo, useState, type KeyboardEvent } from 'react';
+import { buildArrivalPreview, type ArrivalPreview } from '../game/rules/preview';
+import type { GameState, StationId } from '../game/types';
+import {
+  CATEGORY_LABELS,
+  STATION_TYPE_STYLES,
+  formatMoney,
+  formatPercent,
+  playerColor,
+} from './constants';
+import { Icon } from './Icon';
+import { markerKind } from './map/markers';
+import type { RouteModel } from './map/routeModel';
+import { normalizeSearchText } from './map/search';
+import { LineBadge } from './RouteLayer';
+import { StationMarkIcon } from './StationMark';
+
+interface MovePanelProps {
+  G: GameState;
+  currentPlayerId: string;
+  routeModel: RouteModel;
+  selectedStationId: StationId | null;
+  onSelect: (stationId: StationId) => void;
+  onConfirm: () => void;
+}
+
+type Filter = 'all' | 'property' | 'buyable';
+
+/** 一覧の並び: 目的地 → 買える物件のある駅 → 物件のある駅 → その他(各グループ内は候補の順) */
+function sortRank(preview: ArrivalPreview): number {
+  if (preview.isDestination) return 0;
+  if (preview.affordableCount > 0) return 1;
+  if (preview.properties.length > 0) return 2;
+  return 3;
+}
+
+/**
+ * サイコロを振った後の「移動先」パネル。候補の一覧から駅を選ぶと、到着したら何があるか
+ * (種別・目的地・物件の価格/収益率/所有者/今の所持金で買えるか)を見比べられる。
+ * 選ぶだけでは移動せず、「〇〇に移動する」で確定する。
+ */
+export function MovePanel({
+  G,
+  currentPlayerId,
+  routeModel,
+  selectedStationId,
+  onSelect,
+  onConfirm,
+}: MovePanelProps) {
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const player = G.players.find((p) => p.id === currentPlayerId);
+
+  const previews = useMemo(
+    () =>
+      G.reachableStationIds
+        .map((id) => buildArrivalPreview(G, currentPlayerId, id))
+        .filter((p): p is ArrivalPreview => p !== null)
+        .map((p, order) => ({ p, order }))
+        .sort((a, b) => sortRank(a.p) - sortRank(b.p) || a.order - b.order)
+        .map(({ p }) => p),
+    [G, currentPlayerId],
+  );
+  const q = normalizeSearchText(query);
+  const visible = previews.filter((p) => {
+    if (filter === 'property' && p.properties.length === 0) return false;
+    if (filter === 'buyable' && p.affordableCount === 0) return false;
+    return !q || normalizeSearchText(p.station.name).includes(q);
+  });
+  const selected = previews.find((p) => p.station.id === selectedStationId) ?? null;
+
+  if (!player) return null;
+
+  const handleListKey = (event: KeyboardEvent<HTMLUListElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    if (visible.length === 0) return;
+    const index = visible.findIndex((p) => p.station.id === selectedStationId);
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    const next = visible[(index + step + visible.length) % visible.length];
+    onSelect(next.station.id);
+    const button = event.currentTarget.querySelector<HTMLButtonElement>(
+      `[data-station-id="${next.station.id}"]`,
+    );
+    button?.focus();
+  };
+
+  return (
+    <div className="move-panel">
+      <section className="sheet-section move-candidates">
+        <h3>
+          移動先の候補 <span className="muted">{previews.length}駅</span>
+        </h3>
+        <div className="move-filters">
+          <div className="segmented" role="group" aria-label="候補の絞り込み">
+            {(
+              [
+                ['all', 'すべて'],
+                ['property', '物件あり'],
+                ['buyable', '今買える'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={filter === id}
+                className={filter === id ? 'is-selected' : undefined}
+                onClick={() => setFilter(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {previews.length > 8 && (
+            <input
+              type="search"
+              className="move-search"
+              placeholder="候補を駅名で絞り込む"
+              aria-label="候補を駅名で絞り込む"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          )}
+        </div>
+        <ul className="candidate-list" aria-label="移動先の候補" onKeyDown={handleListKey}>
+          {visible.length === 0 && <li className="muted">条件に合う候補はありません</li>}
+          {visible.map((p) => {
+            const isSelected = p.station.id === selectedStationId;
+            return (
+              <li key={p.station.id}>
+                <button
+                  type="button"
+                  data-station-id={p.station.id}
+                  className={`candidate-row ${isSelected ? 'is-selected' : ''}`}
+                  aria-pressed={isSelected}
+                  onClick={() => onSelect(p.station.id)}
+                >
+                  <StationMarkIcon kind={markerKind(p.station)} size={22} />
+                  <span className="candidate-name">{p.station.name}</span>
+                  <span className="candidate-facts">
+                    {p.isDestination && (
+                      <span className="chip chip--destination">
+                        <Icon name="flag" size={13} />
+                        目的地
+                      </span>
+                    )}
+                    {p.properties.length > 0 ? (
+                      <span className="candidate-props">
+                        物件{p.properties.length}
+                        {p.affordableCount > 0 && (
+                          <span className="chip-count">買える {p.affordableCount}</span>
+                        )}
+                      </span>
+                    ) : (
+                      p.stationType !== 'normal' && (
+                        <span className="candidate-type">
+                          {STATION_TYPE_STYLES[p.stationType].label}
+                        </span>
+                      )
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {selected ? (
+        <ArrivalDetails
+          preview={selected}
+          cash={player.cash}
+          G={G}
+          routeModel={routeModel}
+          onConfirm={onConfirm}
+        />
+      ) : (
+        <section className="sheet-section move-empty">
+          <Icon name="pin" size={20} />
+          <p>
+            地図か一覧で候補の駅を選ぶと、着いたときの物件や効果をここで確認できます。選ぶだけでは移動しません。
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+const OUTLOOK_LABEL = {
+  affordable: '購入可',
+  short: '資金不足',
+  ownedBySelf: '自分が所有',
+  ownedByOther: '所有済み',
+} as const;
+
+/** 選んだ候補に着いたら何があるか(参考情報)と、移動の確定ボタン */
+export function ArrivalDetails({
+  preview,
+  cash,
+  G,
+  routeModel,
+  onConfirm,
+}: {
+  preview: ArrivalPreview;
+  cash: number;
+  G: GameState;
+  routeModel: RouteModel;
+  onConfirm: () => void;
+}) {
+  const { station } = preview;
+  const region = G.map.regions.find((r) => r.id === station.regionId);
+  const typeStyle =
+    station.stationType === 'normal' ? null : STATION_TYPE_STYLES[station.stationType];
+  const lineById = new Map(routeModel.lines.map((l) => [l.id, l]));
+  const lines = (routeModel.linesByStation.get(station.id) ?? []).map((id) => lineById.get(id)!);
+  const members = routeModel.membersByStation.get(station.id) ?? [];
+
+  return (
+    <section className="sheet-section arrival" aria-label={`${station.name} に着いたら`}>
+      <div className="arrival-head">
+        <StationMarkIcon kind={markerKind(station)} size={28} />
+        <div>
+          <h3>{station.name}</h3>
+          <span className="muted">{region?.name ?? station.regionId}</span>
+        </div>
+      </div>
+      <ul className="arrival-facts">
+        <li>
+          <span className="figure-label">種別</span>
+          <span>
+            {typeStyle ? (
+              <>
+                {typeStyle.label}
+                <span className="figure-note"> — {typeStyle.description}</span>
+              </>
+            ) : station.propertyIds.length > 0 ? (
+              '物件のある駅'
+            ) : (
+              '通常の駅'
+            )}
+          </span>
+        </li>
+        <li>
+          <span className="figure-label">目的地</span>
+          {preview.isDestination ? (
+            <span className="arrival-destination">
+              <Icon name="flag" size={14} />
+              目的地(到着で +{formatMoney(preview.destinationReward)})
+            </span>
+          ) : (
+            <span className="muted">目的地ではない</span>
+          )}
+        </li>
+        {lines.length > 0 && (
+          <li>
+            <span className="figure-label">路線</span>
+            <span className="arrival-lines">
+              {lines.map((line) => (
+                <LineBadge key={line.id} line={line} />
+              ))}
+            </span>
+          </li>
+        )}
+        {members.length > 1 && (
+          <li>
+            <span className="figure-label">駅群</span>
+            <span>{members.map((m) => m.name).join('・')}</span>
+          </li>
+        )}
+      </ul>
+
+      <h4 className="arrival-subhead">
+        物件
+        <span className="muted">所持金 {formatMoney(cash)}</span>
+      </h4>
+      {preview.properties.length === 0 ? (
+        <p className="arrival-none">この駅に物件はありません。</p>
+      ) : (
+        <>
+          <table className="arrival-table">
+            <thead>
+              <tr>
+                <th scope="col">物件</th>
+                <th scope="col">価格</th>
+                <th scope="col">収益率</th>
+                <th scope="col">所有者・購入</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.properties.map(
+                ({ property, effectiveYieldRate, income, outlook, shortfall }) => {
+                  const owner = G.players.find((p) => p.id === property.ownerPlayerId);
+                  return (
+                    <tr key={property.id}>
+                      <th scope="row">
+                        <span className="arrival-property">{property.name}</span>
+                        <span className="category-badge">
+                          {CATEGORY_LABELS[property.category] ?? property.category}
+                        </span>
+                      </th>
+                      <td>{formatMoney(property.price)}</td>
+                      <td title={`年間収益 ${formatMoney(income)}`}>
+                        {formatPercent(effectiveYieldRate)}
+                        <span className="figure-note">年{formatMoney(income)}</span>
+                      </td>
+                      <td>
+                        {owner ? (
+                          <span className="owner-tag" style={{ color: playerColor(owner.id) }}>
+                            {owner.name}
+                            {outlook === 'ownedBySelf' && '(自分)'}
+                          </span>
+                        ) : (
+                          <span className={`outlook outlook--${outlook}`}>
+                            {OUTLOOK_LABEL[outlook]}
+                            {outlook === 'short' && (
+                              <span className="figure-note">あと{formatMoney(shortfall)}</span>
+                            )}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                },
+              )}
+            </tbody>
+          </table>
+          <p className="arrival-note">
+            購入できるかは今の所持金での目安です。到着時の出来事で所持金が変わることがあります。
+          </p>
+        </>
+      )}
+
+      <button type="button" className="button-primary arrival-confirm" onClick={onConfirm}>
+        <Icon name="train" />
+        {station.name}に移動する
+      </button>
+    </section>
+  );
+}

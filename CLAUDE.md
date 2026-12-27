@@ -30,7 +30,7 @@ data/ (編集対象データ) → rules/ (純粋関数) → game.ts (boardgame.i
 
 1. **`src/game/rules/`** — すべてのゲームルールは純粋関数。`GameState` を受け取り、新しい `GameState` を返すか `{ ok: false, reason }`(`RuleResult` 型)を返す。**boardgame.io / React / DOM に依存させないこと。** 乱数は関数注入(`rollDice(random)`)。
 2. **`src/game/game.ts`** — boardgame.io の move 定義のみ。ルールを書かない。純粋関数を呼び、失敗時に `INVALID_MOVE` へ変換するだけの薄い層。
-3. **`src/components/`** — 表示層。状態の解釈・変更をここに書かない。シナリオ固有の外観(盤面の背景イラスト・紹介文)は `components/scenery/` にシナリオ ID で登録し、ゲームデータには持たせない。未登録のシナリオは共通の外観で表示される。配色などの共通の値は `styles/app.css` の CSS 変数。
+3. **`src/components/`** — 表示層。状態の解釈・変更をここに書かない。シナリオ固有の外観(盤面の背景イラスト・路線色・紹介文)は `components/scenery/` にシナリオ ID で登録し、ゲームデータには持たせない。未登録のシナリオは共通の外観で表示される。地図表示の計算(路線の組み立て・パン/ズーム・駅名配置・駅検索)は `components/map/` の純粋関数に置き、`__tests__/` で検証する。配色などの共通の値は `styles/app.css` の CSS 変数。
 
 新ルールを追加するときは: rules/ に純粋関数 + `__tests__/` にテスト → game.ts に move を追加 → UI に配線、の順。
 

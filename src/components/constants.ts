@@ -74,3 +74,8 @@ export function playerColor(playerId: string): string {
 export function formatMoney(amount: number): string {
   return `${amount.toLocaleString()}G`;
 }
+
+/** 率の表示(例: 0.065 → 6.5%) */
+export function formatPercent(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`;
+}
