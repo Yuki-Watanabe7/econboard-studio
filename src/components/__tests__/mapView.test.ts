@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { getReachableStations } from '../../game/rules/movement';
 import { getScenario } from '../../game/scenarios';
 import { boxesOverlap, estimateTextWidth, placeLabels, type LabelRequest } from '../map/labels';
 import { markerRadius } from '../map/markers';
 import { buildRouteModel } from '../map/routeModel';
 import { buildSearchIndex, normalizeSearchText, searchStations } from '../map/search';
 import {
+  READABLE_SCALE,
   clampView,
   fitScale,
   isVisible,
@@ -16,6 +18,7 @@ import {
   screenToMap,
   viewBoxOf,
   viewForPoints,
+  viewNear,
   zoomAround,
 } from '../map/viewport';
 import { mapBounds } from '../scenery/geometry';
@@ -73,6 +76,67 @@ describe('地図の表示範囲(パン・ズーム)', () => {
     for (const p of points) expect(isVisible(view, viewport, p, 40)).toBe(true);
     expect(isVisible(view, viewport, { x: 2800, y: 2500 })).toBe(false);
     expect(viewForPoints([], viewport, limits)).toBeNull();
+  });
+
+  it('起点の近くの候補から順に枠へ入れ、駅名が読める倍率より引かない(遠い候補は入れない)', () => {
+    const tokyo = getScenario('tokyo-subway');
+    const bounds = mapBounds(tokyo.map);
+    const screen = { width: 1440, height: 560 };
+    const limits = scaleLimits(bounds, screen);
+    const position = (id: string) => tokyo.map.stations.find((s) => s.id === id)!.position;
+    const start = tokyo.startStationId;
+    // 大きな出目(トリプルダイス相当)では候補が地図じゅうに散らばる
+    const candidates = getReachableStations(tokyo.map, start, 16).map(position);
+    expect(viewForPoints([position(start), ...candidates], screen, limits)!.scale).toBeLessThan(
+      READABLE_SCALE,
+    );
+
+    const near = viewNear(position(start), candidates, screen, limits);
+    expect(near.view.scale).toBeGreaterThanOrEqual(READABLE_SCALE);
+    expect(near.shown[0]).toEqual(position(start));
+    expect(near.shown.length).toBeGreaterThan(1);
+    expect(near.shown.length).toBeLessThan(candidates.length + 1);
+    for (const p of near.shown) expect(isVisible(near.view, screen, p, 40)).toBe(true);
+    // 入れたのは近い順の先頭から(入れなかった候補はどれも、入れた候補より遠い)
+    const distance = (p: { x: number; y: number }) =>
+      Math.hypot(p.x - position(start).x, p.y - position(start).y);
+    const farthestShown = Math.max(...near.shown.map(distance));
+    const left = candidates.filter((c) => !near.shown.includes(c));
+    expect(Math.min(...left.map(distance))).toBeGreaterThanOrEqual(farthestShown);
+  });
+
+  it('候補がすべて入るなら寄せて見せ、入りきらないなら読める範囲でいちばん広く見せる', () => {
+    const tokyo = getScenario('tokyo-subway');
+    const screen = { width: 1440, height: 560 };
+    const limits = scaleLimits(mapBounds(tokyo.map), screen);
+    const position = (id: string) => tokyo.map.stations.find((s) => s.id === id)!.position;
+    const start = position(tokyo.startStationId);
+    const one = getReachableStations(tokyo.map, tokyo.startStationId, 1).map(position);
+    const all = viewNear(start, one, screen, limits);
+    expect(all.shown).toHaveLength(one.length + 1);
+    expect(all.view.scale).toBeGreaterThan(READABLE_SCALE);
+
+    const many = getReachableStations(tokyo.map, tokyo.startStationId, 6).map(position);
+    const some = viewNear(start, many, screen, limits);
+    expect(some.shown.length).toBeLessThan(many.length + 1);
+    expect(some.view.scale).toBe(READABLE_SCALE);
+    for (const p of some.shown) expect(isVisible(some.view, screen, p, 40)).toBe(true);
+
+    // 地図全体が読める倍率で収まるマップ: 下限(limits.min)まで引き、端どうしの候補も入れる
+    const small = { width: 815, height: 535 };
+    const smallLimits = scaleLimits(small, { width: 1000, height: 500 });
+    const corners = [
+      { x: 30, y: 30 },
+      { x: 790, y: 510 },
+    ];
+    const whole = viewNear({ x: 400, y: 260 }, corners, { width: 1000, height: 500 }, smallLimits);
+    expect(whole.shown).toHaveLength(3);
+    expect(whole.view.scale).toBeGreaterThanOrEqual(smallLimits.min);
+
+    // 候補がなければ起点を中央に、読める倍率で見せる
+    const alone = viewNear({ x: 1200, y: 900 }, [], screen, limits);
+    expect(alone.view).toEqual({ cx: 1200, cy: 900, scale: READABLE_SCALE });
+    expect(alone.shown).toHaveLength(1);
   });
 
   it('引いた表示ほど駅マークと駅名を大きくし、駅名は画面上で一定の大きさを保つ', () => {

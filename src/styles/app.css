@@ -1158,6 +1158,12 @@ input {
   background: rgba(30, 64, 150, 0.92);
 }
 
+/* 押せない表示だけの札(移動候補の数) */
+.map-tool--status {
+  cursor: default;
+  user-select: none;
+}
+
 .map-tool--small {
   padding: 4px 10px;
   font-size: 0.75rem;
@@ -2084,6 +2090,62 @@ input {
   align-self: flex-end;
 }
 
+.item-card--usable {
+  border-left-color: var(--gold);
+}
+
+.item-ready {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.item-timing {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.74rem;
+}
+
+.item-card--usable .item-timing {
+  color: var(--gold-strong);
+}
+
+/* 移動先パネルの出目と振り直し */
+.move-roll {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+.move-roll-dice {
+  display: inline-flex;
+  gap: 6px;
+  padding: 2px 4px;
+}
+
+.move-roll-total strong {
+  color: var(--gold-strong);
+  font-size: 1.05rem;
+}
+
+.move-rolling {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.move-rolling p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
 .player-tag {
   display: inline-flex;
   align-items: center;
@@ -2197,8 +2259,8 @@ input {
 
 /* --- 画面下部の HUD --- */
 .game-hud {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* プレイヤー表示を先に確保し、手番の操作部は残りの幅(560〜640px)に収める */
+  display: flex;
   align-items: stretch;
   gap: 12px;
   padding: 10px 14px;
@@ -2209,6 +2271,7 @@ input {
 
 .player-cards {
   display: flex;
+  flex: 0 1 auto;
   gap: 8px;
   min-width: 0;
   margin: 0;
@@ -2403,8 +2466,10 @@ input {
 
 .action-dock {
   display: flex;
+  flex: 1 1 560px;
   flex-direction: column;
   gap: 6px;
+  margin-left: auto;
   min-width: 560px;
   /* 長い案内文で幅が広がり、4人分のプレイヤー表示を押し出さないようにする(文は折り返す) */
   max-width: 640px;
@@ -2463,15 +2528,303 @@ input {
 }
 
 .action-dock-body {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
+.action-dock-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.action-dock-message {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.action-dock-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.action-dock-context:empty {
+  display: none;
+}
+
+.action-dock-controls {
+  align-self: stretch;
+  display: flex;
+  min-width: 150px;
+  max-width: 210px;
+}
+
+/* 主な操作を上、ターン終了を下に積む。ターン終了は段階によらず同じ位置(下端)に置く */
+.action-dock-buttons {
+  /* 連打しても文字が選択されないようにする */
+  user-select: none;
+  -webkit-user-select: none;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.action-dock-buttons .button-primary {
+  padding-block: 10px;
+  font-size: 0.95rem;
+}
+
+.action-dock-buttons .button-quiet {
+  padding-block: 6px;
+  font-size: 0.82rem;
+}
+
+.action-dock-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 2px 0 0;
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.action-dock-hint .icon {
+  margin-top: 1px;
+}
+
+.action-dock-context .button-chip {
+  padding: 2px 9px;
+  font-size: 0.76rem;
+}
+
+.button-chip--item {
+  padding-left: 6px;
+}
+
+.button-chip--item .icon,
+.button-chip--item svg {
+  border-radius: 4px;
+}
+
+.button-chip--quiet {
+  background: transparent;
+  border-color: var(--ink-600);
+  color: var(--text-muted);
+}
+
+/* 段階が替わった直後の、主な操作を受け付けない短い間(turn/motion.ts の INPUT_LOCK_MS と同じ長さ)。下辺の帯が満ちたら押せる */
+.is-arming {
+  position: relative;
+  overflow: hidden;
+  cursor: progress;
+}
+
+.button-primary.is-arming {
+  filter: saturate(0.75) brightness(0.92);
+}
+
+.is-arming::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(58, 42, 5, 0.45);
+  transform-origin: left;
+  animation: arming 450ms linear both;
+}
+
+@keyframes arming {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* --- サイコロ(立体) --- */
 .dice-tray {
+  user-select: none;
+  -webkit-user-select: none;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 6px 12px 6px 10px;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(ellipse at 45% 85%, rgba(240, 185, 74, 0.14), transparent 70%), var(--ink-900);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.dice-tray-dice {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 9px;
+}
+
+.die {
+  /* 転がっている間は少し上から右寄りに見下ろし、出目の面(正面)に加えて上面と右の側面を見せる */
+  --die-tilt: rotateX(-20deg) rotateY(-24deg);
+  /* 止まるときの向き。傾きを戻して出目の面だけを真正面に向け、平らな目(.dice-face)と同じ見え方にする */
+  --die-flat: rotateX(0deg) rotateY(0deg);
+  /* 立方体の一辺。遠近で手前の面が少し大きく見える分を見込み、正面の見かけを平らな目の本体(9割)にそろえる */
+  --die-edge: calc(var(--die-size) * 0.85);
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--die-size);
+  height: var(--die-size);
+  perspective: calc(var(--die-size) * 8);
+}
+
+.die-hop,
+.die-cube {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+.die-hop {
+  inset: calc((var(--die-size) - var(--die-edge)) / 2);
+}
+
+.die-cube {
+  inset: 0;
+  transform: var(--die-flat) var(--die-rest);
+}
+
+.die-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+  padding: 12.5%;
+  border-radius: 25%;
+  background: radial-gradient(circle at 32% 28%, #ffffff, #fffaf0 55%, #eadcbb);
+  box-shadow:
+    inset 0 0 0 1.5px #cdbd9c,
+    inset -2px -3px 5px rgba(120, 90, 40, 0.16);
+  backface-visibility: hidden;
+}
+
+/* 角の丸みの隙間を埋める断面 */
+.die-core {
+  position: absolute;
+  inset: 3%;
+  background: #e2d2ac;
+}
+
+.die-core--x {
+  transform: rotateY(90deg);
+}
+
+.die-core--y {
+  transform: rotateX(90deg);
+}
+
+.die-pip {
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #4a5785, var(--map-ink) 72%);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+
+.die-pip--one {
+  width: 102%;
+  background: radial-gradient(circle at 38% 32%, #ff806f, var(--vermilion) 72%);
+}
+
+.die-shadow {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -12%;
+  height: 22%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.5), transparent 70%);
+}
+
+.die--rolling .die-cube {
+  animation: die-tumble var(--die-roll-ms) cubic-bezier(0.15, 0.6, 0.25, 1) var(--die-delay) both;
+}
+
+.die--rolling .die-hop {
+  animation: die-hop var(--die-roll-ms) ease-out var(--die-delay) both;
+}
+
+.die--rolling .die-shadow {
+  animation: die-shadow var(--die-roll-ms) ease-out var(--die-delay) both;
+}
+
+/* 傾けたまま回し、止まる向きに近づくにつれて傾きを戻す(関数の並びをそろえて補間させる) */
+@keyframes die-tumble {
+  from {
+    transform: var(--die-tilt) var(--die-spin);
+  }
+  to {
+    transform: var(--die-flat) var(--die-rest);
+  }
+}
+
+@keyframes die-hop {
+  0% {
+    transform: translateY(-16px);
+  }
+  32% {
+    transform: translateY(0);
+  }
+  52% {
+    transform: translateY(-7px);
+  }
+  72% {
+    transform: translateY(0);
+  }
+  84% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* 最後に正面を向くので、影は止まる間際に消す(止まった後の平らな目には影がない) */
+@keyframes die-shadow {
+  0% {
+    opacity: 0.3;
+    transform: scale(0.55);
+  }
+  32%,
+  72% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  52% {
+    opacity: 0.6;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* 止まったサイコロ: 出目の面を正面から見た平らな目 */
+.dice-face {
+  display: block;
+  flex: none;
 }
 
 .dice-body {
@@ -2488,40 +2841,169 @@ input {
   fill: var(--vermilion);
 }
 
-.dice-face--empty .dice-body {
-  fill: transparent;
-  stroke: var(--ink-600);
-  stroke-dasharray: 4 3;
+.die-slot {
+  display: inline-block;
+  flex: none;
+  width: var(--die-size);
+  height: var(--die-size);
+  border: 2px dashed var(--ink-600);
+  border-radius: 22%;
+}
+
+.dice-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 46px;
+  line-height: 1.1;
+}
+
+.dice-result-settled {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: dice-result-pop 0.34s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+@keyframes dice-result-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.dice-result-label {
+  color: var(--text-faint);
+  font-size: 0.64rem;
 }
 
 .dice-total {
-  font-weight: 800;
   color: var(--gold-strong);
+  font-size: 1.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
-.action-dock-main {
-  flex: 1;
-  min-width: 0;
+.dice-breakdown {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
 }
 
-.action-dock-message {
-  margin: 0;
+.dice-result-pending {
+  color: var(--text-faint);
+  font-size: 1.5rem;
+  font-weight: 800;
+  animation: pulse 0.8s ease-in-out infinite;
 }
 
-.action-dock-context {
+/* 転がっている間は皿全体がスキップのボタンになる */
+.dice-skip {
+  position: absolute;
+  inset: 0;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.dice-skip:hover,
+.dice-skip:focus-visible {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* --- 手番の切り替え --- */
+.turn-banner-layer {
+  position: absolute;
+  /* 盤面上部の検索・ジャンプのボタンの下に出す */
+  top: 60px;
+  left: 0;
+  right: 0;
+  z-index: 8;
   display: flex;
-  flex-wrap: wrap;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.turn-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 28px 10px 14px;
+  border: 1px solid var(--ink-line);
+  border-left: 6px solid var(--player-color);
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--player-color) 40%, transparent),
+    var(--shadow);
+  cursor: pointer;
+  pointer-events: auto;
+  animation: turn-banner var(--banner-ms, 1500ms) ease-out both;
+}
+
+.turn-banner-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.turn-banner-when,
+.turn-banner-where {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.turn-banner-title {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+@keyframes turn-banner {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.96);
+  }
+  16%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* --- 演出の設定 --- */
+.motion-setting {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
-.action-dock-context:empty {
-  display: none;
+.motion-setting select {
+  padding: 4px 8px;
+  font-size: 0.8rem;
 }
 
-.action-dock-buttons {
-  display: flex;
-  gap: 8px;
+.game-screen[data-motion='off'] .dice-result-settled,
+.game-screen[data-motion='off'] .dice-result-pending,
+.game-screen[data-motion='off'] .is-arming::after {
+  animation: none;
 }
 
 /* --- 終了ダイアログ --- */
@@ -2763,10 +3245,12 @@ input {
 
 @media (max-width: 1080px) {
   .game-hud {
-    grid-template-columns: 1fr;
+    flex-direction: column;
   }
 
   .action-dock {
+    flex: none;
+    margin-left: 0;
     min-width: 0;
     max-width: none;
   }
@@ -2797,7 +3281,17 @@ input {
   }
 
   .action-dock-body {
-    flex-wrap: wrap;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .action-dock-controls {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+
+  .action-dock-buttons {
+    flex-direction: row;
+    justify-content: flex-end;
   }
 
   .player-card {

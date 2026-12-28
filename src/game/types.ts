@@ -314,6 +314,12 @@ export interface GameState {
    * reroll-dice はこの配列の長さと同じ個数を振り直す。
    */
   lastDiceRolls: number[];
+  /**
+   * このゲームでサイコロを振った回数(通常・複数サイコロ・振り直しのすべてを数える)。
+   * 出目が同じ振り直しでも「新しく振った」ことが分かるよう、UI はこの値の変化でサイコロの演出を始める。
+   * 乱数は消費しない(シード再現性に影響しない)。
+   */
+  diceRollCount: number;
   /** 出目確定後に選択可能な到達先(awaitingDestination の間のみ有効) */
   reachableStationIds: StationId[];
   turnStage: TurnStage;

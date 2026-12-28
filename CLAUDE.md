@@ -30,7 +30,7 @@ data/ (編集対象データ) → rules/ (純粋関数) → game.ts (boardgame.i
 
 1. **`src/game/rules/`** — すべてのゲームルールは純粋関数。`GameState` を受け取り、新しい `GameState` を返すか `{ ok: false, reason }`(`RuleResult` 型)を返す。**boardgame.io / React / DOM に依存させないこと。** 乱数は関数注入(`rollDice(random)`)。
 2. **`src/game/game.ts`** — boardgame.io の move 定義のみ。ルールを書かない。純粋関数を呼び、失敗時に `INVALID_MOVE` へ変換するだけの薄い層。
-3. **`src/components/`** — 表示層。状態の解釈・変更をここに書かない。シナリオ固有の外観(盤面の背景イラスト・路線色・紹介文)は `components/scenery/` にシナリオ ID で登録し、ゲームデータには持たせない。未登録のシナリオは共通の外観で表示される。駒・物件の業種・アイテムの絵柄は `components/art/` の共通部品(シナリオ非依存。物件は業種、アイテムは効果の種類の単位で再利用)を使い、盤面とパネルで同じ絵柄にそろえる(駅種別の形とピクトグラムは `StationMark.tsx`)。地図表示の計算(路線の組み立て・パン/ズーム・駅名配置・駒の並べ方・駅検索)は `components/map/` の純粋関数に置き、`__tests__/` で検証する。配色などの共通の値は `styles/app.css` の CSS 変数。
+3. **`src/components/`** — 表示層。状態の解釈・変更をここに書かない。シナリオ固有の外観(盤面の背景イラスト・路線色・紹介文)は `components/scenery/` にシナリオ ID で登録し、ゲームデータには持たせない。未登録のシナリオは共通の外観で表示される。駒・物件の業種・アイテムの絵柄は `components/art/` の共通部品(シナリオ非依存。物件は業種、アイテムは効果の種類の単位で再利用)を使い、盤面とパネルで同じ絵柄にそろえる(駅種別の形とピクトグラムは `StationMark.tsx`)。地図表示の計算(路線の組み立て・パン/ズーム・駅名配置・駒の並べ方・駅検索)は `components/map/` の純粋関数に置き、`__tests__/` で検証する。手番の演出(立体のサイコロ・手番の切り替え・演出の設定・連打防止)は `components/turn/` に置く。演出は表示だけの状態で、出目は必ず `GameState.lastDiceRolls` を使い、乱数を使わない(向き・長さは `turn/motion.ts` の純粋関数)。「今できる操作とできない理由」は表示層で判定せず `rules/turnActions.ts` を使う。配色などの共通の値は `styles/app.css` の CSS 変数。
 
 新ルールを追加するときは: rules/ に純粋関数 + `__tests__/` にテスト → game.ts に move を追加 → UI に配線、の順。
 
@@ -41,7 +41,7 @@ data/ (編集対象データ) → rules/ (純粋関数) → game.ts (boardgame.i
 - **駅の `connectedStationIds` / `propertyIds` は手書きしない。** `sampleData.ts` の `buildStations` が routes / properties から自動導出する。マップ編集は `src/game/data/`(regions / stations / routes / properties / events)のみ変更する。
 - データ整合性は `schema.ts` の Zod スキーマ + `validateGameData`(ID 参照検査)で担保し、`__tests__/data.test.ts` が常時検証。データを編集したらこのテストが安全網になる。
 - 時間進行: 全プレイヤー手番一巡 = 1ヶ月(`settlement.ts` の `advanceMonth`)。月次処理で経済 modifier の期限切れ除去、12月終了時に年次決算(`settleYear`)で物件収益を支払う。経済イベントは適用時に期限付き `EconomicModifier` になり、収益率/評価額に倍率で効く。
-- ログ ID・トレード ID は `GameState` 内のカウンタ(`nextLogId` / `nextTradeOfferId`)で採番する(純粋性維持のため `Date.now()` 等は使わない)。
+- ログ ID・トレード ID は `GameState` 内のカウンタ(`nextLogId` / `nextTradeOfferId`)で採番する(純粋性維持のため `Date.now()` 等は使わない)。サイコロを振った回数 `diceRollCount` も同様のカウンタで、画面はこの値の変化でサイコロの演出を始める(出目が同じ振り直しでも区別できる)。
 
 ## 現状の制約(意図的な設計)
 

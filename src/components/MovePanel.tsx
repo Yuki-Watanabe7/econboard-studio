@@ -1,5 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { buildArrivalPreview, type ArrivalPreview } from '../game/rules/preview';
+import type { ItemActionAvailability } from '../game/rules/turnActions';
 import type { GameState, StationId } from '../game/types';
 import { CategoryBadge } from './art/CategoryArt';
 import { PlayerTag } from './art/PlayerPiece';
@@ -10,6 +11,7 @@ import type { RouteModel } from './map/routeModel';
 import { normalizeSearchText } from './map/search';
 import { LineBadge } from './RouteLayer';
 import { StationMarkIcon } from './StationMark';
+import { Die } from './turn/Die';
 
 interface MovePanelProps {
   G: GameState;
@@ -18,6 +20,9 @@ interface MovePanelProps {
   selectedStationId: StationId | null;
   onSelect: (stationId: StationId) => void;
   onConfirm: () => void;
+  /** 今使える振り直し系のアイテム。候補を見比べた後、この場で振り直せるようにする */
+  rerollItems?: ItemActionAvailability[];
+  onUseItem?: (instanceId: string) => void;
 }
 
 type Filter = 'all' | 'property' | 'buyable';
@@ -42,6 +47,8 @@ export function MovePanel({
   selectedStationId,
   onSelect,
   onConfirm,
+  rerollItems = [],
+  onUseItem,
 }: MovePanelProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
@@ -87,6 +94,31 @@ export function MovePanel({
         <h3>
           移動先の候補 <span className="muted">{previews.length}駅</span>
         </h3>
+        <div className="move-roll" aria-label={`出目 ${G.lastDiceRoll ?? 0}`}>
+          <span className="move-roll-dice" aria-hidden="true">
+            {G.lastDiceRolls.map((value, i) => (
+              <Die key={`${G.diceRollCount}-${i}`} value={value} index={i} size={20} />
+            ))}
+          </span>
+          <span className="move-roll-total">
+            出目 <strong>{G.lastDiceRoll}</strong>
+            {G.lastDiceRolls.length > 1 && (
+              <span className="muted">({G.lastDiceRolls.join(' + ')})</span>
+            )}
+          </span>
+          {onUseItem &&
+            rerollItems.map((item) => (
+              <button
+                key={item.instanceId}
+                type="button"
+                className="button-chip button-chip--item"
+                onClick={() => onUseItem(item.instanceId)}
+              >
+                <Icon name="replay" size={15} />
+                {item.definition.name}で振り直す
+              </button>
+            ))}
+        </div>
         <div className="move-filters">
           <div className="segmented" role="group" aria-label="候補の絞り込み">
             {(
