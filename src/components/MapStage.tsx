@@ -12,7 +12,8 @@ import {
   type PointerEvent,
 } from 'react';
 import type { ScenarioGeography } from '../game/schema';
-import type { GameMap, Player, PlayerId, Property, StationId } from '../game/types';
+import type { GameMap, Player, PlayerId, Property, Station, StationId } from '../game/types';
+import { playerColor } from './constants';
 import { Icon } from './Icon';
 import { placeLabels, type Box, type LabelRequest } from './map/labels';
 import { describeStation, dominantCategory, markerRadius } from './map/markers';
@@ -23,6 +24,8 @@ import {
   FOCUS_SCALE,
   READABLE_SCALE,
   clampView,
+  easeViewToward,
+  followView,
   isVisible,
   labelFontSize,
   markerScale,
@@ -38,13 +41,15 @@ import {
   type Size,
 } from './map/viewport';
 import { MapLegend } from './MapLegend';
-import { PieceLayer } from './PieceLayer';
+import { PieceLayer, type TravelingPiece } from './PieceLayer';
 import { RouteLayer } from './RouteLayer';
 import { getScenarioAppearance } from './scenery';
 import { mapBounds, type Point } from './scenery/geometry';
 import { StationInfoCard } from './StationInfoCard';
 import { StationSearch } from './StationSearch';
 import { StationView } from './StationView';
+import { ArrivalFlash, TravelRouteLine, TravelRouteStops } from './TravelRoute';
+import { completedSteps, pointOnPath, travelProgress, type TravelTiming } from './turn/travel';
 
 export interface FocusRequest {
   stationId: StationId;
@@ -76,6 +81,25 @@ interface MapStageProps {
   onSelectStation?: (stationId: StationId) => void;
   /** ヘッダー・手番の操作部から「この駅を表示」を頼むとき */
   focusRequest?: FocusRequest | null;
+  /**
+   * 移動先の候補を指す・選ぶと見せる経路の下見(出発駅から候補まで、出目の歩数ちょうどの合法な経路)。
+   * tentative は候補を指しているだけのとき(選んだ候補より控えめに描く)
+   */
+  routePreview?: { stationIds: StationId[]; tentative: boolean } | null;
+  /** 移動の演出。渡されている間は、その駒を経路に沿って駅から駅へ動かし、カメラで追う */
+  travel?: MapTravel | null;
+  /** 移動候補を指したとき・指すのをやめたとき(null) */
+  onHoverStation?: (stationId: StationId | null) => void;
+}
+
+/** 盤面で見せる移動の演出(turn/hooks.ts の ActiveTravel のうち盤面が使うもの) */
+export interface MapTravel {
+  /** 演出の目印。変わったら演出を最初からやり直す */
+  key: string;
+  playerId: PlayerId;
+  /** 出発駅から到着駅までの駅の並び */
+  path: StationId[];
+  timing: TravelTiming;
 }
 
 /** タップとドラッグを分けるしきい値(画面ピクセル) */
@@ -85,6 +109,15 @@ const TAP_REACH = 30;
 const ZOOM_STEP = 1.4;
 /** 駅に寄るとき、画面端からこれだけ内側に収まっていなければ動かす */
 const VISIBLE_INSET = 90;
+/** 移動中の駒を追うとき、駒が画面端からこれより内側に来るよう動かす(画面の短辺に対する割合と上限) */
+const FOLLOW_INSET_RATIO = 0.26;
+const FOLLOW_INSET_MAX = 150;
+/** カメラの追従の滑らかさ(ミリ秒。小さいほど素早く追いつく) */
+const FOLLOW_EASE_MS = 150;
+/** カメラは駒の少し先(歩数)を追い、駒が画面の端に寄りすぎないようにする */
+const FOLLOW_LEAD = 0.7;
+/** 到着の輪を出しておく時間(ミリ秒) */
+const ARRIVAL_FLASH_MS = 1100;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -112,6 +145,9 @@ export function MapStage({
   selectedStationId = null,
   onSelectStation,
   focusRequest,
+  routePreview = null,
+  travel = null,
+  onHoverStation,
 }: MapStageProps) {
   const idPrefix = 'map' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const appearance = getScenarioAppearance(scenarioId);
@@ -174,6 +210,8 @@ export function MapStage({
   const viewRef = useRef<MapView | null>(null);
   const fittedRef = useRef(false);
   const animation = useRef<number | null>(null);
+  /** 移動中の駒をカメラで追っているか。プレイヤーが地図を動かしたら、その移動の間は追わない */
+  const followRef = useRef(false);
   const startPoint = useRef<Point>(stationById.get(currentStationId)?.position ?? { x: 0, y: 0 });
 
   const applyView = useCallback(
@@ -199,6 +237,8 @@ export function MapStage({
       if (!viewport || !from) return;
       const to = clampView(target, bounds, viewport, scaleLimits(bounds, viewport));
       stopAnimation();
+      // 頼まれて地図を動かすときは、移動中の駒の追従をやめる
+      followRef.current = false;
       if (prefersReducedMotion()) {
         applyView(to);
         return;
@@ -307,6 +347,79 @@ export function MapStage({
 
   useEffect(() => stopAnimation, [stopAnimation]);
 
+  // --- 移動の演出: 駒を経路に沿って動かし、必要ならカメラで追う ---
+  const travelPoints = useMemo(() => {
+    if (!travel) return null;
+    const points = travel.path.map((id) => stationById.get(id)?.position);
+    return points.every((p): p is Point => p !== undefined) ? points : null;
+  }, [travel, stationById]);
+  const [travelFrame, setTravelFrame] = useState<{ key: string; progress: number } | null>(null);
+  // 新しい演出の最初の描画では、前の演出の進み具合を使わない(到着駅に一瞬映らないように)
+  const travelAt = travel && travelFrame?.key === travel.key ? travelFrame.progress : 0;
+  useEffect(() => {
+    if (!travel || !travelPoints) return;
+    const { key, timing } = travel;
+    const steps = travelPoints.length - 1;
+    stopAnimation();
+    followRef.current = true;
+    const started = performance.now();
+    let last = started;
+    let frame = 0;
+    const tick = (now: number) => {
+      const elapsed = Math.max(0, now - started);
+      const progress = travelProgress(elapsed, timing, steps);
+      setTravelFrame((prev) =>
+        prev && prev.key === key && prev.progress === progress ? prev : { key, progress },
+      );
+      const current = viewRef.current;
+      const viewport = sizeRef.current;
+      if (followRef.current && current && viewport) {
+        const lead = pointOnPath(travelPoints, Math.min(steps, progress + FOLLOW_LEAD)).point;
+        const inset = Math.min(
+          FOLLOW_INSET_MAX,
+          Math.min(viewport.width, viewport.height) * FOLLOW_INSET_RATIO,
+        );
+        const target = followView(current, viewport, lead, inset);
+        if (target !== current) {
+          applyView(easeViewToward(current, target, 1 - Math.exp(-(now - last) / FOLLOW_EASE_MS)));
+        }
+      }
+      last = Math.max(last, now);
+      // 到着後の短い間もカメラが追いつくまで続ける
+      frame = elapsed < timing.totalMs ? requestAnimationFrame(tick) : 0;
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      followRef.current = false;
+    };
+  }, [travel, travelPoints, stopAnimation, applyView]);
+
+  // 演出が終わったら(スキップを含む)、到着駅に一度だけ輪を広げて着いたことを示す
+  const [arrival, setArrival] = useState<{
+    key: string;
+    stationId: StationId;
+    playerId: PlayerId;
+  } | null>(null);
+  const [prevTravel, setPrevTravel] = useState<MapTravel | null>(travel);
+  if (prevTravel !== travel) {
+    setPrevTravel(travel);
+    setArrival(
+      prevTravel && !travel
+        ? {
+            key: prevTravel.key,
+            stationId: prevTravel.path[prevTravel.path.length - 1],
+            playerId: prevTravel.playerId,
+          }
+        : null,
+    );
+  }
+  useEffect(() => {
+    if (!arrival) return;
+    const timer = window.setTimeout(() => setArrival(null), ARRIVAL_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [arrival]);
+
   // 手番が替わったら現在地を、サイコロを振ったら現在地と近くの候補を見せる
   useEffect(() => {
     revealStation(currentStationId);
@@ -358,6 +471,7 @@ export function MapStage({
       const viewport = sizeRef.current;
       if (!current || !viewport) return;
       stopAnimation();
+      followRef.current = false;
       fittedRef.current = false;
       applyView(zoomAround(current, viewport, current.scale * factor, point));
     },
@@ -374,6 +488,7 @@ export function MapStage({
       if (!current) return;
       event.preventDefault();
       stopAnimation();
+      followRef.current = false;
       fittedRef.current = false;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
       if (event.ctrlKey || event.metaKey) {
@@ -416,13 +531,19 @@ export function MapStage({
 
   // 駒の並びは駒の倍率の座標で計算する(駅マークの半径を駒の座標に直して渡す)
   const pieceK = pieceScale(bucket);
+  // 移動中の駒は駅の台から外す(台と駅名の位置は残りの駒で決める)
+  const travelerId = travelPoints ? (travel?.playerId ?? null) : null;
   const pieceGroups = useMemo(
     () =>
-      layoutPieces(players, showTurn ? currentPlayerId : null, (id) => {
-        const station = stationById.get(id);
-        return station ? (markerRadius(station) * markScale) / pieceK : 0;
-      }),
-    [players, currentPlayerId, showTurn, stationById, markScale, pieceK],
+      layoutPieces(
+        players.filter((p) => p.id !== travelerId),
+        showTurn ? currentPlayerId : null,
+        (id) => {
+          const station = stationById.get(id);
+          return station ? (markerRadius(station) * markScale) / pieceK : 0;
+        },
+      ),
+    [players, travelerId, currentPlayerId, showTurn, stationById, markScale, pieceK],
   );
 
   const handleTap = (point: Point) => {
@@ -451,6 +572,7 @@ export function MapStage({
     pointers.current.set(event.pointerId, point);
     pressing.current = true;
     stopAnimation();
+    followRef.current = false;
     if (pointers.current.size === 1) {
       gesture.current = { moved: false, start: point, last: point };
     } else if (pointers.current.size === 2 && viewRef.current) {
@@ -522,6 +644,7 @@ export function MapStage({
     if (pan[event.key]) {
       event.preventDefault();
       stopAnimation();
+      followRef.current = false;
       fittedRef.current = false;
       applyView(panBy(current, ...pan[event.key]));
     } else if (event.key === '+' || event.key === '=') {
@@ -634,6 +757,7 @@ export function MapStage({
         description={describeStation(station, station.id === destinationStationId)}
         onSelect={selectStation}
         onFocusCandidate={handleCandidateFocus}
+        onHover={onHoverStation}
       />
     ));
   }, [
@@ -650,7 +774,30 @@ export function MapStage({
     stationArt,
     selectStation,
     handleCandidateFocus,
+    onHoverStation,
   ]);
+
+  // 経路: 移動中はその経路、そうでなければ候補の下見
+  const routeIds = travelPoints && travel ? travel.path : (routePreview?.stationIds ?? null);
+  const routeStations = useMemo(() => {
+    if (!routeIds) return null;
+    const list = routeIds.map((id) => stationById.get(id));
+    return list.length > 1 && list.every((s): s is Station => s !== undefined) ? list : null;
+  }, [routeIds, stationById]);
+  const routeColor = playerColor(travel?.playerId ?? currentPlayerId);
+  const routeProgress = travelPoints ? travelAt : null;
+  let traveler: TravelingPiece | null = null;
+  if (travel && travelPoints) {
+    const steps = travelPoints.length - 1;
+    const { point, heading } = pointOnPath(travelPoints, travelAt);
+    traveler = {
+      playerId: travel.playerId,
+      point,
+      heading,
+      remaining: steps - completedSteps(travelAt, steps),
+    };
+  }
+  const arrivalAt = arrival ? stationById.get(arrival.stationId)?.position : undefined;
 
   const box = view && size ? viewBoxOf(view, size) : { x: 0, y: 0, ...bounds };
   const far = (view?.scale ?? 1) < 0.55;
@@ -679,12 +826,38 @@ export function MapStage({
         >
           {scenery}
           {routes}
+          {routeStations && (
+            <TravelRouteLine
+              points={routeStations.map((st) => st.position)}
+              color={routeColor}
+              markScale={markScale}
+              progress={routeProgress}
+              tentative={!travelPoints && routePreview?.tentative}
+            />
+          )}
           <g className="stations">{stations}</g>
+          {routeStations && (
+            <TravelRouteStops
+              stations={routeStations}
+              color={routeColor}
+              markScale={markScale}
+              progress={routeProgress}
+            />
+          )}
+          {arrival && arrivalAt && (
+            <ArrivalFlash
+              key={arrival.key}
+              at={arrivalAt}
+              color={playerColor(arrival.playerId)}
+              markScale={markScale}
+            />
+          )}
           <PieceLayer
             groups={pieceGroups}
             stationPositions={stationPositions}
             players={players}
             scale={pieceK}
+            traveler={traveler}
           />
         </svg>
       </div>

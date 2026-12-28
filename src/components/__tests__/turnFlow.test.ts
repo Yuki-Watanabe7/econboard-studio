@@ -241,11 +241,20 @@ describe('手番の段階', () => {
       '手番開始',
       'サイコロ',
       '行き先',
+      '移動',
       '到着後',
       '手番終了',
     ]);
     expect(turnStepIndex('choose')).toBe(2);
+    expect(turnStepIndex('moving')).toBe(3);
     expect(turnStepIndex('over')).toBe(-1);
+  });
+
+  it('移動の演出の最中は、到着していても「移動」として到着後の操作を待たせる', () => {
+    expect(turnPhase({ gameOver: false, turnStage: 'arrived' }, false, true)).toBe('moving');
+    // 到着の効果でゲームが終わっても、駒が着くまでは移動中として見せる
+    expect(turnPhase({ gameOver: true, turnStage: 'arrived' }, false, true)).toBe('moving');
+    expect(turnPhase({ gameOver: false, turnStage: 'arrived' }, false, false)).toBe('arrived');
   });
 });
 
@@ -317,6 +326,28 @@ describe('手番の操作部', () => {
     expect(html).toContain('この駅の物件');
     expect(html).not.toContain('action-dock-hint');
     expect(html).toContain('<li class="is-current" aria-current="step">到着後</li>');
+  });
+
+  it('移動中: スキップだけを押せ、残りの駅数を目盛りで示し、ターン終了・アイテムは到着まで待たせる', () => {
+    const G0 = withItems();
+    const G: GameState = { ...G0, turnStage: 'arrived', lastDiceRoll: 5, lastDiceRolls: [5] };
+    const html = renderDock(G, 'moving', {
+      travel: { toStationName: 'ハーバー', steps: 5, step: 2 },
+    });
+    expect(html).toContain('ハーバーへ移動しています。途中の駅では何も起きません。');
+    expect(html).toMatch(/<button type="button" class="button-quiet">スキップ<svg/);
+    expect(html).toContain(
+      'class="button-quiet" disabled="" title="到着してから、ターンを終了できます"',
+    );
+    expect(html).toContain('「スキップ」を押すと、すぐに到着します');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuenow="2"');
+    expect(html).toContain('aria-valuemax="5"');
+    expect(count(html, /<span class="is-done"><\/span>/g)).toBe(2);
+    expect(html).toContain('あと3駅');
+    // アイテム・パネルへの入口は到着するまで出さない
+    expect(html).not.toContain('button-chip');
+    expect(html).toContain('<li class="is-current" aria-current="step">移動</li>');
   });
 
   it('段階が替わった直後は主な操作を「準備中」にして、押しても受け付けないことを示す', () => {

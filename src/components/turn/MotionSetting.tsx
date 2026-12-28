@@ -6,7 +6,7 @@ interface MotionSettingProps {
   onChange: (level: MotionLevel) => void;
 }
 
-/** サイコロ・手番の切り替えの演出の量(標準/短め/なし)を選ぶ */
+/** サイコロ・移動・手番の切り替えの演出の量(標準/短め/なし)を選ぶ */
 export function MotionSetting({ level, onChange }: MotionSettingProps) {
   const current = MOTION_LEVELS.find((l) => l.id === level);
   return (

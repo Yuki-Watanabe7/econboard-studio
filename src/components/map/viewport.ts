@@ -200,3 +200,28 @@ export function scaleBucket(scale: number): number {
 export function labelFontSize(scale: number, minPx = 10.5): number {
   return Math.max(13 * markerScale(scale), minPx / scale);
 }
+
+/**
+ * 点が画面の内側 inset ピクセルより内に入るよう、表示を最小限だけ動かした表示(倍率は変えない)。
+ * すでに内側にあれば同じ表示を返す。移動中の駒をカメラが追うときに使う(駒が端に近づいたときだけ動かす)。
+ */
+export function followView(view: MapView, viewport: Size, point: Point, inset: number): MapView {
+  const box = viewBoxOf(view, viewport);
+  const mx = Math.min(inset / view.scale, box.width / 2);
+  const my = Math.min(inset / view.scale, box.height / 2);
+  const shift = (value: number, low: number, high: number) =>
+    value < low ? value - low : value > high ? value - high : 0;
+  const dx = shift(point.x, box.x + mx, box.x + box.width - mx);
+  const dy = shift(point.y, box.y + my, box.y + box.height - my);
+  return dx === 0 && dy === 0 ? view : { ...view, cx: view.cx + dx, cy: view.cy + dy };
+}
+
+/** 表示を target へ割合 t(0〜1)だけ近づける(カメラの追従を滑らかにする) */
+export function easeViewToward(view: MapView, target: MapView, t: number): MapView {
+  const k = Math.min(1, Math.max(0, t));
+  return {
+    cx: view.cx + (target.cx - view.cx) * k,
+    cy: view.cy + (target.cy - view.cy) * k,
+    scale: view.scale * (target.scale / view.scale) ** k,
+  };
+}

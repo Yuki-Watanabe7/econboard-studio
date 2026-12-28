@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import { getGameScenario } from '../game/scenarios';
+import { findMovePath, findMovePaths } from '../game/rules/movement';
 import { countRemainingMonths } from '../game/rules/settlement';
 import { getTurnActions } from '../game/rules/turnActions';
 import { sampleItems } from '../game/sampleData';
@@ -12,6 +13,7 @@ import { GameLog } from './GameLog';
 import { GameOverPanel } from './GameOverPanel';
 import { ItemPanel } from './ItemPanel';
 import { buildRouteModel } from './map/routeModel';
+import { travelStepCost } from './map/travel';
 import { MapStage, type FocusRequest } from './MapStage';
 import { MovePanel } from './MovePanel';
 import { PlayerSummary } from './PlayerSummary';
@@ -20,9 +22,17 @@ import { ShopPanel } from './ShopPanel';
 import { SidePanel, type SideTab } from './SidePanel';
 import { TradePanel } from './TradePanel';
 import { getScenarioAppearance } from './scenery';
-import { useDiceRoll, useInputLock, useMotionLevel, useTurnBanner } from './turn/hooks';
+import {
+  useDiceRoll,
+  useInputLock,
+  useMotionLevel,
+  useTravel,
+  useTurnBanner,
+  type TravelPlanner,
+} from './turn/hooks';
 import { INPUT_LOCK_MS, rollTiming, turnBannerMs } from './turn/motion';
 import { turnPhase, type TurnPhase } from './turn/phase';
+import { detectTravel, travelTiming } from './turn/travel';
 import { TurnBanner } from './turn/TurnBanner';
 
 /** 1回のプレイ(セットアップ画面から開始した1ゲーム)の記録。GameState の外で App が持つ */
@@ -48,8 +58,12 @@ export interface GameBoardProps extends BoardProps<GameState> {
  * 上下の帯に出す。物件・アイテム・トレード・ログは右のパネルで必要なときに開く。
  * boardgame.io の Client から G / ctx / moves を受け取って各部品に配り、状態の解釈・変更はゲーム層に委ねる。
  *
- * 手番の演出(サイコロが転がる・手番の切り替えを知らせる)は画面だけの状態で、出目や手番はゲーム層の値をそのまま使う。
+ * 手番の演出(サイコロが転がる・駒が経路を進む・手番の切り替えを知らせる)は画面だけの状態で、
+ * 出目・経路・手番はゲーム層の値と移動ルールをそのまま使う。
  * サイコロが転がっている間は移動候補を出さず、出目が確定してから盤面と「移動先」パネルに候補を出す。
+ * 候補を指す・選ぶと、出目の歩数ちょうどの合法な経路(rules/movement.ts の findMovePaths)を盤面に下見として出す。
+ * 移動を確定すると moveTo は一度だけ送られ、到着と到着の効果はその時点で確定する。駒はその後で経路を進み、
+ * 着くまでは移動前の状態を画面に見せる(所持金・ログ・目的地の変化を先に見せず、到着後の操作も受け付けない)。
  * 主な操作は段階が替わった直後に少しの間受け付けず、連打による意図しない手番送りを防ぐ(useInputLock)。
  */
 export function GameBoard({
@@ -69,24 +83,49 @@ export function GameBoard({
   const [debugOpen, setDebugOpen] = useState(false);
   /** 盤面・移動先パネルで選んでいる駅。移動先を選んでいる間は候補の比較に使う(選ぶだけでは移動しない) */
   const [selectedStationId, setSelectedStationId] = useState<StationId | null>(null);
+  /** 盤面・移動先パネルで指している候補(経路の下見に使う。選ぶとは別) */
+  const [hoveredStationId, setHoveredStationId] = useState<StationId | null>(null);
   const [motionLevel, setMotionLevel] = useMotionLevel();
 
   const currentPlayerId = ctx.currentPlayer;
-  const currentPlayer = G.players.find((p) => p.id === currentPlayerId);
-  const destinationStation = G.map.stations.find((s) => s.id === G.currentDestinationStationId);
   const scenario = getGameScenario(G);
   const appearance = getScenarioAppearance(scenario.id);
-  const currentStation = G.map.stations.find((s) => s.id === currentPlayer?.currentStationId);
-  const propertiesHere = G.properties.filter((p) => p.stationId === currentStation?.id);
-  const atShop = !G.gameOver && G.turnStage === 'arrived' && currentStation?.stationType === 'shop';
   const routeModel = useMemo(
     () => buildRouteModel(G.map, scenario.geography, appearance.lineStyles, appearance.lineStubs),
     [G.map, scenario.geography, appearance],
   );
+  /** 同じ駅へ着く経路が複数あるとき、路線を乗り換えずまっすぐ進む経路を代表にする(表示だけの好み) */
+  const stepCost = useMemo(() => travelStepCost(G.map, routeModel), [G.map, routeModel]);
+
+  // --- 移動の演出 ---
+  // 行き先へ移動した(moveTo が受け付けられた)ところで、下見と同じ経路を駒に進ませる
+  const planTravel: TravelPlanner = (before, after) => {
+    const move = detectTravel(before, after);
+    if (!move) return null;
+    const timing = travelTiming(motionLevel, move.steps);
+    if (timing.totalMs <= 0) return null;
+    const path = findMovePath(after.map, move.fromStationId, move.toStationId, move.steps, {
+      stepCost,
+    });
+    return path ? { ...move, path, timing } : null;
+  };
+  const travelState = useTravel(G, planTravel);
+  const travel = travelState.travel;
+  /** 画面に見せる状態。駒が着くまでは移動前の状態を見せ、着いたらゲームの状態に合わせる */
+  const shown = travel ? travel.before : G;
+
+  const currentPlayer = shown.players.find((p) => p.id === currentPlayerId);
+  const destinationStation = shown.map.stations.find(
+    (s) => s.id === shown.currentDestinationStationId,
+  );
+  const currentStation = shown.map.stations.find((s) => s.id === currentPlayer?.currentStationId);
+  const propertiesHere = shown.properties.filter((p) => p.stationId === currentStation?.id);
+  const atShop =
+    !shown.gameOver && shown.turnStage === 'arrived' && currentStation?.stationType === 'shop';
   // --- 手番の段階と演出 ---
   const timing = rollTiming(motionLevel, Math.max(1, G.lastDiceRolls.length));
   const dice = useDiceRoll(G.diceRollCount, timing.totalMs);
-  const phase = turnPhase(G, dice.rolling);
+  const phase = turnPhase(G, dice.rolling, travel !== null);
   const actions = getTurnActions(G, sampleItems);
   const lock = useInputLock(
     `${currentPlayerId}|${G.turnNumber}|${phase}|${G.diceRollCount}`,
@@ -97,11 +136,37 @@ export function GameBoard({
   /** 盤面に候補を出し、行き先を選べる(サイコロが止まってから) */
   const choosing = phase === 'choose';
   // 破産したプレイヤーの駒は盤面から外す(プレイヤー一覧では灰色の駒で示す)
-  const boardPlayers = useMemo(() => G.players.filter((p) => !p.status.bankrupt), [G.players]);
+  const boardPlayers = useMemo(
+    () => shown.players.filter((p) => !p.status.bankrupt),
+    [shown.players],
+  );
   const selectedCandidate =
     choosing && selectedStationId && G.reachableStationIds.includes(selectedStationId)
       ? selectedStationId
       : null;
+  const hoveredCandidate =
+    choosing && hoveredStationId && G.reachableStationIds.includes(hoveredStationId)
+      ? hoveredStationId
+      : null;
+
+  // 候補ごとの経路(出目の歩数ちょうどの合法な経路)。移動の演出も同じ経路を使う
+  const fromStationId = currentPlayer?.currentStationId;
+  const movePaths = useMemo(
+    () =>
+      choosing && fromStationId && G.lastDiceRoll
+        ? findMovePaths(G.map, fromStationId, G.lastDiceRoll, { stepCost })
+        : null,
+    [choosing, fromStationId, G.lastDiceRoll, G.map, stepCost],
+  );
+  const previewTarget = hoveredCandidate ?? selectedCandidate;
+  const previewPath = previewTarget ? (movePaths?.get(previewTarget) ?? null) : null;
+  const routePreview = useMemo(
+    () =>
+      previewPath
+        ? { stationIds: previewPath, tentative: previewTarget !== selectedCandidate }
+        : null,
+    [previewPath, previewTarget, selectedCandidate],
+  );
 
   // 手番の段階が変わったらパネルを合わせる: 出目が確定したら「移動先」を開き、到着後は物件(なければショップ)を見せる
   const [prevView, setPrevView] = useState<{ phase: TurnPhase; rollCount: number }>({
@@ -112,11 +177,19 @@ export function GameBoard({
     setPrevView({ phase, rollCount: G.diceRollCount });
     // 振り直したら、前の出目の候補で選んでいた駅は選び直してもらう
     if (prevView.rollCount !== G.diceRollCount) setSelectedStationId(null);
+    setHoveredStationId(null);
     if (phase === 'choose') {
       setSideTab('move');
     } else if (phase === 'rolling') {
       // 転がっている間は開いているパネルをそのままにする(「移動先」は出目の確定を待つ表示になる)
-    } else if (prevView.phase === 'choose' || prevView.phase === 'rolling') {
+    } else if (phase === 'moving') {
+      // 移動中は地図を広く見せる(到着したら物件・ショップを開く)
+      setSideTab(null);
+    } else if (
+      prevView.phase === 'choose' ||
+      prevView.phase === 'rolling' ||
+      prevView.phase === 'moving'
+    ) {
       setSideTab(
         phase !== 'arrived'
           ? null
@@ -160,7 +233,7 @@ export function GameBoard({
   if (propertiesHere.length > 0) {
     badges.property = {
       text: String(propertiesHere.length),
-      alert: G.turnStage === 'arrived' && propertiesHere.some((p) => p.ownerPlayerId === null),
+      alert: phase === 'arrived' && propertiesHere.some((p) => p.ownerPlayerId === null),
     };
   }
   if (currentPlayer && currentPlayer.inventory.length > 0) {
@@ -168,7 +241,7 @@ export function GameBoard({
   } else if (atShop) {
     badges.items = { text: '店', alert: true };
   }
-  if (G.pendingTradeOffer) badges.trade = { text: '!', alert: true };
+  if (shown.pendingTradeOffer) badges.trade = { text: '!', alert: true };
   if (choosing)
     badges.move = { text: String(G.reachableStationIds.length), alert: !selectedCandidate };
 
@@ -176,17 +249,17 @@ export function GameBoard({
     <div className="game-screen" data-scenario={scenario.id} data-motion={motionLevel}>
       <GameHeader
         scenarioName={scenario.name}
-        gameLengthYears={G.gameLengthYears}
-        year={G.currentYear}
-        month={G.currentMonth}
-        remainingMonths={countRemainingMonths(G)}
-        turnNumber={G.turnNumber}
-        gameOver={G.gameOver}
+        gameLengthYears={shown.gameLengthYears}
+        year={shown.currentYear}
+        month={shown.currentMonth}
+        remainingMonths={countRemainingMonths(shown)}
+        turnNumber={shown.turnNumber}
+        gameOver={shown.gameOver}
         destinationName={destinationStation?.name ?? ''}
-        latestLog={G.logs[G.logs.length - 1]}
+        latestLog={shown.logs[shown.logs.length - 1]}
         onFocusDestination={() =>
           setFocusRequest({
-            stationId: G.currentDestinationStationId,
+            stationId: shown.currentDestinationStationId,
             nonce: (focusRequest?.nonce ?? 0) + 1,
           })
         }
@@ -206,27 +279,30 @@ export function GameBoard({
             geography={scenario.geography}
             routeModel={routeModel}
             players={boardPlayers}
-            properties={G.properties}
+            properties={shown.properties}
             currentPlayerId={currentPlayerId}
-            showTurn={!G.gameOver}
+            showTurn={!shown.gameOver}
             reachableStationIds={choosing ? G.reachableStationIds : []}
-            destinationStationId={G.currentDestinationStationId}
+            destinationStationId={shown.currentDestinationStationId}
             selectedStationId={selectedStationId}
             onSelectStation={setSelectedStationId}
+            onHoverStation={setHoveredStationId}
             focusRequest={focusRequest}
+            routePreview={routePreview}
+            travel={travel}
           />
           {banner.visible && phase === 'start' && currentPlayer && (
             <TurnBanner
               playerId={currentPlayer.id}
               playerName={currentPlayer.name}
-              year={G.currentYear}
-              month={G.currentMonth}
+              year={shown.currentYear}
+              month={shown.currentMonth}
               stationName={currentStation?.name ?? ''}
               durationMs={bannerMs}
               onDismiss={banner.dismiss}
             />
           )}
-          {G.gameOver && (
+          {phase === 'over' && (
             <GameOverPanel
               G={G}
               scenarioName={scenario.name}
@@ -261,7 +337,9 @@ export function GameBoard({
               currentPlayerId={currentPlayerId}
               routeModel={routeModel}
               selectedStationId={selectedCandidate}
+              selectedPath={selectedCandidate ? (movePaths?.get(selectedCandidate) ?? null) : null}
               onSelect={setSelectedStationId}
+              onHover={setHoveredStationId}
               onConfirm={confirmMove}
               rerollItems={rerollItems}
               onUseItem={triggerItem}
@@ -277,30 +355,32 @@ export function GameBoard({
           )}
           {sideTab === 'property' && (
             <PropertyList
-              G={G}
+              G={shown}
               currentPlayerId={currentPlayerId}
-              canBuy={!G.gameOver && G.turnStage === 'arrived'}
+              canBuy={phase === 'arrived'}
               onBuy={(propertyId) => act(() => moves.buyProperty(propertyId))}
             />
           )}
           {sideTab === 'items' && (
             <>
               <ShopPanel
-                G={G}
+                G={shown}
                 currentPlayerId={currentPlayerId}
                 onBuy={(itemId) => act(() => moves.buyShopItem(itemId))}
               />
               <ItemPanel
-                G={G}
+                G={shown}
                 currentPlayerId={currentPlayerId}
                 onUseItem={triggerItem}
-                disabled={phase === 'rolling'}
+                disabled={phase === 'rolling' || phase === 'moving'}
               />
             </>
           )}
           {sideTab === 'trade' &&
-            (G.gameOver ? (
+            (shown.gameOver ? (
               <p className="muted">ゲーム終了後はトレードできない</p>
+            ) : phase === 'moving' ? (
+              <p className="muted">移動中はトレードできません。到着するとまた使えます。</p>
             ) : (
               <TradePanel
                 G={G}
@@ -310,18 +390,28 @@ export function GameBoard({
                 onReject={(offerId) => moves.rejectTradeOffer(offerId)}
               />
             ))}
-          {sideTab === 'log' && <GameLog logs={G.logs} />}
+          {sideTab === 'log' && <GameLog logs={shown.logs} />}
         </SidePanel>
       </div>
 
       <footer className="game-hud">
-        <PlayerSummary G={G} currentPlayerId={currentPlayerId} />
+        <PlayerSummary G={shown} currentPlayerId={currentPlayerId} />
         <ActionDock
-          G={G}
+          G={shown}
           currentPlayerId={currentPlayerId}
           phase={phase}
           actions={actions}
           rollTiming={timing}
+          travel={
+            travel
+              ? {
+                  toStationName:
+                    G.map.stations.find((st) => st.id === travel.toStationId)?.name ?? '',
+                  steps: travel.steps,
+                  step: travelState.step,
+                }
+              : undefined
+          }
           locked={lock.locked}
           selectedStationName={
             selectedCandidate
@@ -334,12 +424,13 @@ export function GameBoard({
           }}
           onUseItem={triggerItem}
           onSkipRoll={dice.skip}
+          onSkipTravel={travelState.skip}
           onConfirmMove={confirmMove}
           onEndTurn={() => act(() => moves.endTurn())}
           onOpenTab={setSideTab}
           onShowNearDestination={() =>
             setFocusRequest({
-              stationId: G.currentDestinationStationId,
+              stationId: shown.currentDestinationStationId,
               nonce: (focusRequest?.nonce ?? 0) + 1,
               withNearbyCandidates: true,
             })

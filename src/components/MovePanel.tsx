@@ -9,6 +9,7 @@ import { Icon } from './Icon';
 import { dominantCategory, markerKind } from './map/markers';
 import type { RouteModel } from './map/routeModel';
 import { normalizeSearchText } from './map/search';
+import { buildEdgeLineIndex, buildTravelLegs } from './map/travel';
 import { LineBadge } from './RouteLayer';
 import { StationMarkIcon } from './StationMark';
 import { Die } from './turn/Die';
@@ -18,7 +19,11 @@ interface MovePanelProps {
   currentPlayerId: string;
   routeModel: RouteModel;
   selectedStationId: StationId | null;
+  /** 選んでいる候補までの経路(出目の歩数ちょうどの合法な経路。盤面の下見・移動の演出と同じもの) */
+  selectedPath?: StationId[] | null;
   onSelect: (stationId: StationId) => void;
+  /** 候補を指したとき・指すのをやめたとき(null)。盤面に経路を下見として出す */
+  onHover?: (stationId: StationId | null) => void;
   onConfirm: () => void;
   /** 今使える振り直し系のアイテム。候補を見比べた後、この場で振り直せるようにする */
   rerollItems?: ItemActionAvailability[];
@@ -37,15 +42,17 @@ function sortRank(preview: ArrivalPreview): number {
 
 /**
  * サイコロを振った後の「移動先」パネル。候補の一覧から駅を選ぶと、到着したら何があるか
- * (種別・目的地・物件の価格/収益率/所有者/今の所持金で買えるか)を見比べられる。
- * 選ぶだけでは移動せず、「〇〇に移動する」で確定する。
+ * (種別・目的地・物件の価格/収益率/所有者/今の所持金で買えるか)と、そこまでの経路を見比べられる。
+ * 候補を指す・選ぶと盤面にも経路を出す。選ぶだけでは移動せず、「〇〇に移動する」で確定する。
  */
 export function MovePanel({
   G,
   currentPlayerId,
   routeModel,
   selectedStationId,
+  selectedPath = null,
   onSelect,
+  onHover,
   onConfirm,
   rerollItems = [],
   onUseItem,
@@ -162,6 +169,8 @@ export function MovePanel({
                   className={`candidate-row ${isSelected ? 'is-selected' : ''}`}
                   aria-pressed={isSelected}
                   onClick={() => onSelect(p.station.id)}
+                  onPointerEnter={onHover ? () => onHover(p.station.id) : undefined}
+                  onPointerLeave={onHover ? () => onHover(null) : undefined}
                 >
                   <StationMarkIcon
                     kind={markerKind(p.station)}
@@ -204,6 +213,7 @@ export function MovePanel({
           cash={player.cash}
           G={G}
           routeModel={routeModel}
+          path={selectedPath}
           onConfirm={onConfirm}
         />
       ) : (
@@ -231,12 +241,15 @@ export function ArrivalDetails({
   cash,
   G,
   routeModel,
+  path = null,
   onConfirm,
 }: {
   preview: ArrivalPreview;
   cash: number;
   G: GameState;
   routeModel: RouteModel;
+  /** 出発駅からこの駅までの経路(省略時は経路を出さない) */
+  path?: StationId[] | null;
   onConfirm: () => void;
 }) {
   const { station } = preview;
@@ -301,6 +314,12 @@ export function ArrivalDetails({
           <li>
             <span className="figure-label">駅群</span>
             <span>{members.map((m) => m.name).join('・')}</span>
+          </li>
+        )}
+        {path && path.length > 1 && (
+          <li>
+            <span className="figure-label">経路</span>
+            <RouteSummary path={path} G={G} routeModel={routeModel} />
           </li>
         )}
       </ul>
@@ -370,5 +389,58 @@ export function ArrivalDetails({
         {station.name}に移動する
       </button>
     </section>
+  );
+}
+
+/**
+ * 出発駅から候補までの経路を、同じ路線で進む区間ごとに示す(例: [M] 大手町 → 東京 → 銀座 / [G] → 京橋)。
+ * 歩数は出目と同じ。統合した駅マスの中の乗換は歩数に数えず、別マスへの徒歩乗換は1駅として示す。
+ */
+export function RouteSummary({
+  path,
+  G,
+  routeModel,
+}: {
+  path: StationId[];
+  G: GameState;
+  routeModel: RouteModel;
+}) {
+  const steps = path.length - 1;
+  const legs = useMemo(
+    () => buildTravelLegs(path, buildEdgeLineIndex(G.map, routeModel)),
+    [path, G.map, routeModel],
+  );
+  const nameOf = (id: StationId) => G.map.stations.find((s) => s.id === id)?.name ?? id;
+  const lineById = new Map(routeModel.lines.map((l) => [l.id, l]));
+  const turnarounds = path.filter((id, i) => i >= 2 && path[i - 2] === id).length;
+  return (
+    <div className="route-summary">
+      <span className="route-summary-count">
+        {steps}駅先
+        {turnarounds > 0 && <span className="figure-note">(行き止まりで折り返す)</span>}
+      </span>
+      <ol
+        className="route-legs"
+        aria-label={`${nameOf(path[0])}から${nameOf(path[steps])}までの経路`}
+      >
+        {legs.map((leg, i) => {
+          const line = leg.lineId ? lineById.get(leg.lineId) : undefined;
+          const names = leg.stationIds.slice(i === 0 ? 0 : 1).map(nameOf);
+          return (
+            <li key={i} className="route-leg">
+              {line ? (
+                <LineBadge line={line} />
+              ) : leg.kind === 'walk' ? (
+                <span className="route-leg-walk">徒歩</span>
+              ) : null}
+              <span className="route-leg-stations">
+                {i > 0 && '→ '}
+                {names.join(' → ')}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

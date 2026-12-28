@@ -20,7 +20,7 @@ interface GameHeaderProps {
   /** 開発用パネルの開閉(?debug=1 で開いたときだけ渡す) */
   onToggleDebug?: () => void;
   debugOpen?: boolean;
-  /** サイコロ・手番の切り替えの演出の量 */
+  /** サイコロ・移動・手番の切り替えの演出の量 */
   motionLevel: MotionLevel;
   onMotionChange: (level: MotionLevel) => void;
   onExit: () => void;
