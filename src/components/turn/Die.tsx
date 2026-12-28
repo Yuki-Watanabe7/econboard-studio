@@ -12,7 +12,7 @@ const FACES = [1, 2, 3, 4, 5, 6] as const;
 
 /** 面を立方体の表面に置く変形(配置の回転のあと、一辺の半分だけ手前へ押し出す) */
 function faceTransform(face: number): string {
-  return `${poseTransform(FACE_PLACEMENTS[face])} translateZ(calc(var(--die-size) / 2))`;
+  return `${poseTransform(FACE_PLACEMENTS[face])} translateZ(calc(var(--die-edge) / 2))`;
 }
 
 interface DieProps {
@@ -22,17 +22,19 @@ interface DieProps {
   index?: number;
   /** 一辺の長さ(px) */
   size?: number;
-  /** 転がっている最中か。false なら出目の面を正面に向けて静止させる */
+  /** 転がっている最中か。false なら出目の面だけを平らに描く */
   rolling?: boolean;
   timing?: RollTiming;
 }
 
 /**
- * 立体のサイコロ1個(CSS の 3D 変形で6面の立方体を組み、少し傾けて上面と側面も見せる)。
- * 転がる動きは「止まる向きから数回転ずらした向き → 止まる向き」の回転で表し、
- * 最後は必ず出目の面が正面に来る。向きの計算に乱数は使わない(motion.ts)。
+ * サイコロ1個。転がっている間は立体(CSS の 3D 変形で組んだ6面の立方体)で、止まったら
+ * 出目の面だけを正面から見た平らな目で描く。立体のまま止めると上の面が出目に見えることがあるため、
+ * 転がる最後に傾きを戻して出目の面を真正面に向け、平らな目と同じ見え方で止める。
+ * 向きの計算に乱数は使わない(motion.ts)。
  */
 export function Die({ value, index = 0, size = 44, rolling = false, timing }: DieProps) {
+  if (!rolling) return <DieFace value={value} size={size} />;
   const style = {
     '--die-size': `${size}px`,
     '--die-rest': poseTransform(dieRestPose(value)),
@@ -41,12 +43,7 @@ export function Die({ value, index = 0, size = 44, rolling = false, timing }: Di
     '--die-delay': `${index * (timing?.staggerMs ?? 0)}ms`,
   } as CSSProperties;
   return (
-    <span
-      className={`die ${rolling ? 'die--rolling' : ''}`}
-      style={style}
-      role="img"
-      aria-label={rolling ? '転がっているサイコロ' : `出目 ${value}`}
-    >
+    <span className="die die--rolling" style={style} role="img" aria-label="転がっているサイコロ">
       <span className="die-shadow" aria-hidden="true" />
       <span className="die-hop" aria-hidden="true">
         <span className="die-cube">
@@ -72,6 +69,32 @@ export function Die({ value, index = 0, size = 44, rolling = false, timing }: Di
         </span>
       </span>
     </span>
+  );
+}
+
+/** 止まったサイコロの目(出目の面を正面から見た平らな絵) */
+export function DieFace({ value, size = 44 }: { value: number; size?: number }) {
+  const pips = PIP_LAYOUT[value] ?? [];
+  return (
+    <svg
+      className="dice-face"
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      role="img"
+      aria-label={`出目 ${value}`}
+    >
+      <rect x="2" y="2" width="36" height="36" rx="9" className="dice-body" />
+      {pips.map(([col, row]) => (
+        <circle
+          key={`${col}-${row}`}
+          cx={11 + col * 9}
+          cy={11 + row * 9}
+          r={value === 1 ? 4.6 : 3.4}
+          className={value === 1 ? 'dice-pip dice-pip--one' : 'dice-pip'}
+        />
+      ))}
+    </svg>
   );
 }
 

@@ -25,6 +25,11 @@ export interface ScaleLimits {
 export const VIEW_PADDING = 28;
 /** 駅に寄るときの既定の倍率(これより引いていたらここまで寄る) */
 export const FOCUS_SCALE = 0.9;
+/**
+ * 駅名と駅の印を読める倍率の目安。地図全体がこれ以上の倍率で収まる小さなマップは全体を見せて始め、
+ * 収まらない大きなマップでは、自動で地図を動かすときにこれより引かない。
+ */
+export const READABLE_SCALE = 0.75;
 
 export function fitScale(map: Size, viewport: Size, padding = VIEW_PADDING): number {
   const width = Math.max(1, viewport.width - padding * 2);
@@ -131,6 +136,43 @@ export function viewForPoints(
     cy: (minY + maxY) / 2,
     scale: clampScale(scale, limits),
   };
+}
+
+export interface NearbyView {
+  view: MapView;
+  /** 枠に収めた点(起点と、起点に近い順に入れた候補) */
+  shown: Point[];
+}
+
+/**
+ * 起点(現在地・目的地)とその近くの候補を、駅名が読める倍率のまま見せる表示。
+ * 候補を起点に近い順に足し、倍率が minScale を下回る候補の手前で止める(遠い候補のために引かない)。
+ * 入りきらない候補が残るときは、入れた点を収めたまま読める範囲でいちばん広く(minScale で)見せ、
+ * 周りの様子と、その先へ地図を動かす手がかりを残す。収まる候補がなければ起点を中央に minScale で見せる。
+ * 地図全体が minScale 以上で収まる小さなマップでは、倍率の下限(limits.min)まで引いてよい。
+ */
+export function viewNear(
+  anchor: Point,
+  candidates: Point[],
+  viewport: Size,
+  limits: ScaleLimits,
+  minScale = READABLE_SCALE,
+): NearbyView {
+  const floor = limits.fit >= minScale ? limits.min : minScale;
+  const distance = (p: Point) => Math.hypot(p.x - anchor.x, p.y - anchor.y);
+  const byDistance = [...candidates].sort((a, b) => distance(a) - distance(b));
+  const shown = [anchor];
+  let view: MapView = { cx: anchor.x, cy: anchor.y, scale: clampScale(minScale, limits) };
+  for (const candidate of byDistance) {
+    const next = viewForPoints([...shown, candidate], viewport, limits);
+    if (!next || next.scale < floor - 1e-9) break;
+    shown.push(candidate);
+    view = next;
+  }
+  if (shown.length <= candidates.length) {
+    view = { ...view, scale: clampScale(floor, limits) };
+  }
+  return { view, shown };
 }
 
 /**

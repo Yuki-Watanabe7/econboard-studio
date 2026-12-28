@@ -34,8 +34,8 @@ interface ActionDockProps {
   onConfirmMove: () => void;
   onEndTurn: () => void;
   onOpenTab: (tab: SideTab) => void;
-  /** 盤面を移動候補の全体が見える位置へ動かす */
-  onShowCandidates: () => void;
+  /** 盤面を目的地とその近くの移動候補が見える位置へ動かす */
+  onShowNearDestination: () => void;
   onShowResult: () => void;
 }
 
@@ -82,7 +82,7 @@ export function ActionDock({
   onConfirmMove,
   onEndTurn,
   onOpenTab,
-  onShowCandidates,
+  onShowNearDestination,
   onShowResult,
 }: ActionDockProps) {
   const player = G.players.find((p) => p.id === currentPlayerId);
@@ -216,9 +216,9 @@ export function ActionDock({
         <Icon name="train" size={15} />
         一覧で比べる
       </button>,
-      <button key="map" type="button" className="button-chip" onClick={onShowCandidates}>
-        <Icon name="candidates" size={15} />
-        盤面で見渡す
+      <button key="map" type="button" className="button-chip" onClick={onShowNearDestination}>
+        <Icon name="flag" size={15} />
+        目的地の近くを見る
       </button>,
     );
   }

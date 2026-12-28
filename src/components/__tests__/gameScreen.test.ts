@@ -243,7 +243,7 @@ describe('移動先の選択と到着プレビュー', () => {
         onConfirmMove: vi.fn(),
         onEndTurn: vi.fn(),
         onOpenTab: vi.fn(),
-        onShowCandidates: vi.fn(),
+        onShowNearDestination: vi.fn(),
         onShowResult: vi.fn(),
       }),
     );
@@ -252,7 +252,7 @@ describe('移動先の選択と到着プレビュー', () => {
       /<button type="button" class="button-primary"[^>]*>.*?神田に移動する<\/button>/,
     );
     expect(html).toContain('一覧で比べる');
-    expect(html).toContain('盤面で見渡す');
+    expect(html).toContain('目的地の近くを見る');
   });
 
   it('統合マスの駅情報は構成する実在駅・駅番号・路線を表示する', () => {

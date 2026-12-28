@@ -1158,6 +1158,12 @@ input {
   background: rgba(30, 64, 150, 0.92);
 }
 
+/* 押せない表示だけの札(移動候補の数) */
+.map-tool--status {
+  cursor: default;
+  user-select: none;
+}
+
 .map-tool--small {
   padding: 4px 10px;
   font-size: 0.75rem;
@@ -2668,8 +2674,12 @@ input {
 }
 
 .die {
-  /* 少し上から右寄りに見下ろし、出目の面(正面)に加えて上面と右の側面を見せる */
+  /* 転がっている間は少し上から右寄りに見下ろし、出目の面(正面)に加えて上面と右の側面を見せる */
   --die-tilt: rotateX(-20deg) rotateY(-24deg);
+  /* 止まるときの向き。傾きを戻して出目の面だけを真正面に向け、平らな目(.dice-face)と同じ見え方にする */
+  --die-flat: rotateX(0deg) rotateY(0deg);
+  /* 立方体の一辺。遠近で手前の面が少し大きく見える分を見込み、正面の見かけを平らな目の本体(9割)にそろえる */
+  --die-edge: calc(var(--die-size) * 0.85);
   position: relative;
   display: inline-block;
   flex: none;
@@ -2681,12 +2691,16 @@ input {
 .die-hop,
 .die-cube {
   position: absolute;
-  inset: 0;
   transform-style: preserve-3d;
 }
 
+.die-hop {
+  inset: calc((var(--die-size) - var(--die-edge)) / 2);
+}
+
 .die-cube {
-  transform: var(--die-tilt) var(--die-rest);
+  inset: 0;
+  transform: var(--die-flat) var(--die-rest);
 }
 
 .die-face {
@@ -2696,12 +2710,12 @@ input {
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   place-items: center;
-  padding: 14%;
-  border-radius: 20%;
-  background: radial-gradient(circle at 32% 28%, #ffffff, #f7f0df 55%, #e4d5b2);
+  padding: 12.5%;
+  border-radius: 25%;
+  background: radial-gradient(circle at 32% 28%, #ffffff, #fffaf0 55%, #eadcbb);
   box-shadow:
-    inset 0 0 0 1px rgba(140, 110, 60, 0.32),
-    inset -2px -3px 5px rgba(120, 90, 40, 0.2);
+    inset 0 0 0 1.5px #cdbd9c,
+    inset -2px -3px 5px rgba(120, 90, 40, 0.16);
   backface-visibility: hidden;
 }
 
@@ -2721,7 +2735,7 @@ input {
 }
 
 .die-pip {
-  width: 74%;
+  width: 76%;
   aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(circle at 38% 32%, #4a5785, var(--map-ink) 72%);
@@ -2729,16 +2743,16 @@ input {
 }
 
 .die-pip--one {
-  width: 108%;
+  width: 102%;
   background: radial-gradient(circle at 38% 32%, #ff806f, var(--vermilion) 72%);
 }
 
 .die-shadow {
   position: absolute;
-  left: 6%;
-  right: 6%;
-  bottom: -14%;
-  height: 24%;
+  left: 10%;
+  right: 10%;
+  bottom: -12%;
+  height: 22%;
   border-radius: 50%;
   background: radial-gradient(ellipse, rgba(0, 0, 0, 0.5), transparent 70%);
 }
@@ -2755,12 +2769,13 @@ input {
   animation: die-shadow var(--die-roll-ms) ease-out var(--die-delay) both;
 }
 
+/* 傾けたまま回し、止まる向きに近づくにつれて傾きを戻す(関数の並びをそろえて補間させる) */
 @keyframes die-tumble {
   from {
     transform: var(--die-tilt) var(--die-spin);
   }
   to {
-    transform: var(--die-tilt) var(--die-rest);
+    transform: var(--die-flat) var(--die-rest);
   }
 }
 
@@ -2785,14 +2800,14 @@ input {
   }
 }
 
+/* 最後に正面を向くので、影は止まる間際に消す(止まった後の平らな目には影がない) */
 @keyframes die-shadow {
   0% {
     opacity: 0.3;
     transform: scale(0.55);
   }
   32%,
-  72%,
-  100% {
+  72% {
     opacity: 1;
     transform: scale(1);
   }
@@ -2800,6 +2815,30 @@ input {
     opacity: 0.6;
     transform: scale(0.8);
   }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* 止まったサイコロ: 出目の面を正面から見た平らな目 */
+.dice-face {
+  display: block;
+  flex: none;
+}
+
+.dice-body {
+  fill: #fffaf0;
+  stroke: #cdbd9c;
+  stroke-width: 1.5;
+}
+
+.dice-pip {
+  fill: var(--map-ink);
+}
+
+.dice-pip--one {
+  fill: var(--vermilion);
 }
 
 .die-slot {

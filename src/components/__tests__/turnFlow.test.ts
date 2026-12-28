@@ -85,7 +85,7 @@ function renderDock(
       onConfirmMove: vi.fn(),
       onEndTurn: vi.fn(),
       onOpenTab: vi.fn(),
-      onShowCandidates: vi.fn(),
+      onShowNearDestination: vi.fn(),
       onShowResult: vi.fn(),
       ...props,
     }),
@@ -164,13 +164,24 @@ describe('サイコロの向き', () => {
 });
 
 describe('サイコロの表示', () => {
-  it('立方体の6面に1〜6の目(計21個)を描き、出目の面を正面に向ける', () => {
-    const html = renderToStaticMarkup(createElement(Die, { value: 3 }));
-    expect(count(html, /class="die-face die-face--\d"/g)).toBe(6);
-    expect(count(html, /class="die-pip( die-pip--one)?"/g)).toBe(21);
-    expect(html).toContain(`--die-rest:${poseTransform(dieRestPose(3))}`);
-    expect(html).toContain('aria-label="出目 3"');
-    expect(html).not.toContain('die--rolling');
+  it('転がっている間は立方体の6面に1〜6の目(計21個)を描き、止まったら出目の面だけを平らに描く', () => {
+    const rolling = renderToStaticMarkup(
+      createElement(Die, { value: 3, rolling: true, timing: rollTiming('full', 1) }),
+    );
+    expect(count(rolling, /class="die-face die-face--\d"/g)).toBe(6);
+    expect(count(rolling, /class="die-pip( die-pip--one)?"/g)).toBe(21);
+    expect(rolling).toContain(`--die-rest:${poseTransform(dieRestPose(3))}`);
+    expect(rolling).toContain('aria-label="転がっているサイコロ"');
+
+    // 止まった後は立体にしない(上の面が出目に見える誤解を避ける)
+    const settled = renderToStaticMarkup(createElement(Die, { value: 3 }));
+    expect(settled).toContain('<svg class="dice-face"');
+    expect(count(settled, /class="dice-pip"/g)).toBe(3);
+    expect(settled).not.toContain('die-face');
+    expect(settled).not.toContain('die--rolling');
+    expect(settled).toContain('aria-label="出目 3"');
+    const one = renderToStaticMarkup(createElement(Die, { value: 1 }));
+    expect(count(one, /class="dice-pip dice-pip--one"/g)).toBe(1);
   });
 
   it('転がっている間は合計を伏せてスキップを出し、止まったら内訳と合計を出す', () => {
@@ -196,6 +207,7 @@ describe('サイコロの表示', () => {
       createElement(DiceTray, { rolls: [3, 5], rollKey: 1, rolling: false, timing }),
     );
     expect(settled).not.toContain('die--rolling');
+    expect(count(settled, /<svg class="dice-face"/g)).toBe(2);
     expect(settled).toContain('aria-label="サイコロの出目 3 + 5 = 8"');
     expect(settled).toContain('<span class="dice-result-label">合計</span>');
     expect(settled).toContain('<span class="dice-total">8</span>');
@@ -282,7 +294,7 @@ describe('手番の操作部', () => {
     expect(html).toContain('3 + 5');
     expect(html).toContain(`出目 8 で行ける駅は ${G.reachableStationIds.length}駅です。`);
     expect(html).toContain('一覧で比べる');
-    expect(html).toContain('盤面で見渡す');
+    expect(html).toContain('目的地の近くを見る');
     expect(html).toContain('サイコロの振り直しで振り直す');
     expect(html).toMatch(
       /<p class="action-dock-hint"><svg[^>]*>.*?<\/svg>盤面の青い輪か一覧から行き先を選ぶと、移動できます<\/p>/,

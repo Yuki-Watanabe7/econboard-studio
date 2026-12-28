@@ -69,8 +69,6 @@ export function GameBoard({
   const [debugOpen, setDebugOpen] = useState(false);
   /** 盤面・移動先パネルで選んでいる駅。移動先を選んでいる間は候補の比較に使う(選ぶだけでは移動しない) */
   const [selectedStationId, setSelectedStationId] = useState<StationId | null>(null);
-  /** 「盤面で見渡す」を押した回数(盤面に候補全体の表示を頼む) */
-  const [fitCandidatesRequest, setFitCandidatesRequest] = useState(0);
   const [motionLevel, setMotionLevel] = useMotionLevel();
 
   const currentPlayerId = ctx.currentPlayer;
@@ -216,7 +214,6 @@ export function GameBoard({
             selectedStationId={selectedStationId}
             onSelectStation={setSelectedStationId}
             focusRequest={focusRequest}
-            fitCandidatesRequest={fitCandidatesRequest}
           />
           {banner.visible && phase === 'start' && currentPlayer && (
             <TurnBanner
@@ -340,7 +337,13 @@ export function GameBoard({
           onConfirmMove={confirmMove}
           onEndTurn={() => act(() => moves.endTurn())}
           onOpenTab={setSideTab}
-          onShowCandidates={() => setFitCandidatesRequest((n) => n + 1)}
+          onShowNearDestination={() =>
+            setFocusRequest({
+              stationId: G.currentDestinationStationId,
+              nonce: (focusRequest?.nonce ?? 0) + 1,
+              withNearbyCandidates: true,
+            })
+          }
           onShowResult={() => setResultOpen(true)}
         />
       </footer>

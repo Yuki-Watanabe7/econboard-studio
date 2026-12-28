@@ -21,6 +21,7 @@ import { buildRouteModel, type RouteModel } from './map/routeModel';
 import { buildSearchIndex } from './map/search';
 import {
   FOCUS_SCALE,
+  READABLE_SCALE,
   clampView,
   isVisible,
   labelFontSize,
@@ -31,7 +32,7 @@ import {
   scaleLimits,
   screenToMap,
   viewBoxOf,
-  viewForPoints,
+  viewNear,
   zoomAround,
   type MapView,
   type Size,
@@ -49,6 +50,8 @@ export interface FocusRequest {
   stationId: StationId;
   /** 同じ駅を続けて指定しても移動させるための連番 */
   nonce: number;
+  /** 移動先を選んでいる間なら、その駅の近くの移動候補も一緒に枠に入れる(駅名が読める倍率まで) */
+  withNearbyCandidates?: boolean;
 }
 
 interface MapStageProps {
@@ -71,10 +74,8 @@ interface MapStageProps {
   selectedStationId?: StationId | null;
   /** 駅を選んだとき。選ぶだけで移動はしない(移動の確定は別の操作) */
   onSelectStation?: (stationId: StationId) => void;
-  /** ヘッダー等から「この駅を表示」を頼むとき */
+  /** ヘッダー・手番の操作部から「この駅を表示」を頼むとき */
   focusRequest?: FocusRequest | null;
-  /** 手番の操作部から「移動候補の全体を表示」を頼むときの連番(変わるたびに候補全体へ寄る) */
-  fitCandidatesRequest?: number;
 }
 
 /** タップとドラッグを分けるしきい値(画面ピクセル) */
@@ -111,7 +112,6 @@ export function MapStage({
   selectedStationId = null,
   onSelectStation,
   focusRequest,
-  fitCandidatesRequest = 0,
 }: MapStageProps) {
   const idPrefix = 'map' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const appearance = getScenarioAppearance(scenarioId);
@@ -256,18 +256,23 @@ export function MapStage({
     [stationById, animateTo],
   );
 
-  const fitCandidates = useCallback(() => {
-    const viewport = sizeRef.current;
-    if (!viewport) return;
-    const points = [...candidateSet, currentStationId]
-      .map((id) => stationById.get(id)?.position)
-      .filter((p): p is Point => p !== undefined);
-    const target = viewForPoints(points, viewport, scaleLimits(bounds, viewport));
-    if (target) {
-      fittedRef.current = false;
-      animateTo(target);
-    }
-  }, [candidateSet, currentStationId, stationById, bounds, animateTo]);
+  /**
+   * 駅とその近くの移動候補を、駅名が読める倍率のまま見せる表示(遠い候補のためには引かない)。
+   * 候補全体を一度に見せると大きな出目で地図がごく小さくなり、どこへ行けるかを探す楽しみもなくなるため、
+   * 遠くの候補はプレイヤーが地図を動かして探す(全体表示もいつでも使える)。
+   */
+  const nearbyView = useCallback(
+    (stationId: StationId) => {
+      const viewport = sizeRef.current;
+      const anchor = stationById.get(stationId)?.position;
+      if (!viewport || !anchor) return null;
+      const candidates = [...candidateSet]
+        .map((id) => stationById.get(id)?.position)
+        .filter((p): p is Point => p !== undefined);
+      return viewNear(anchor, candidates, viewport, scaleLimits(bounds, viewport));
+    },
+    [candidateSet, stationById, bounds],
+  );
 
   // 画面の大きさを追い、最初の表示を決める(小さいマップは全体、大きいマップは現在地に寄せる)
   useLayoutEffect(() => {
@@ -280,7 +285,7 @@ export function MapStage({
       setSize(next);
       const limits = scaleLimits(bounds, next);
       if (!viewRef.current) {
-        const fit = limits.fit >= 0.75;
+        const fit = limits.fit >= READABLE_SCALE;
         fittedRef.current = fit;
         applyView(
           fit
@@ -302,7 +307,7 @@ export function MapStage({
 
   useEffect(() => stopAnimation, [stopAnimation]);
 
-  // 手番が替わったら現在地を、サイコロを振ったら候補全体を見せる
+  // 手番が替わったら現在地を、サイコロを振ったら現在地と近くの候補を見せる
   useEffect(() => {
     revealStation(currentStationId);
   }, [currentStationId, revealStation]);
@@ -310,12 +315,14 @@ export function MapStage({
     if (!reachableKey) return;
     const current = viewRef.current;
     const viewport = sizeRef.current;
-    if (!current || !viewport) return;
-    const hidden = reachableKey.split(',').some((id) => {
-      const p = stationById.get(id)?.position;
-      return p !== undefined && !isVisible(current, viewport, p, VISIBLE_INSET * 0.6);
-    });
-    if (hidden) fitCandidates();
+    const target = nearbyView(currentStationId);
+    if (!current || !viewport || !target) return;
+    // すでに現在地と近くの候補が見えていれば動かさない
+    const hidden = target.shown.some((p) => !isVisible(current, viewport, p, VISIBLE_INSET * 0.6));
+    if (hidden) {
+      fittedRef.current = false;
+      animateTo(target.view);
+    }
     // 候補が出た時点で一度だけ見せる(以降の候補の選び直しでは動かさない)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reachableKey]);
@@ -324,14 +331,17 @@ export function MapStage({
   }, [selectedStationId, revealStation]);
   useEffect(() => {
     if (!focusRequest) return;
-    focusStation(focusRequest.stationId);
+    const nearby = focusRequest.withNearbyCandidates ? nearbyView(focusRequest.stationId) : null;
+    if (nearby && nearby.shown.length > 1) {
+      fittedRef.current = false;
+      animateTo(nearby.view);
+    } else {
+      focusStation(focusRequest.stationId);
+    }
     setInfoId(focusRequest.stationId);
-  }, [focusRequest, focusStation]);
-  useEffect(() => {
-    if (fitCandidatesRequest > 0) fitCandidates();
     // 頼まれたときだけ動かす(候補が変わっただけでは動かさない)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fitCandidatesRequest]);
+  }, [focusRequest]);
 
   // --- 操作 ---
   const selectStation = useCallback(
@@ -719,10 +729,11 @@ export function MapStage({
           </button>
         )}
         {choosing && (
-          <button type="button" className="map-tool map-tool--accent" onClick={fitCandidates}>
+          // 候補の数だけを示す(候補全体へは寄せない。遠くの候補は地図を動かして探す)
+          <span className="map-tool map-tool--accent map-tool--status">
             <Icon name="candidates" size={16} />
             候補 {candidateSet.size}駅
-          </button>
+          </span>
         )}
       </div>
 
