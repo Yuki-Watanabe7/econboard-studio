@@ -15,6 +15,8 @@ import {
   sampleProperties,
   shopOffers,
 } from '../sampleData';
+import { getReachableStations } from '../rules/movement';
+import { getScenario, listScenarios } from '../scenarios';
 import type { Station } from '../types';
 
 /**
@@ -114,4 +116,28 @@ describe('サンプルデータの整合性', () => {
     const problems = validateGameData(broken, sampleProperties);
     expect(problems.some((p) => p.includes('stationType'))).toBe(true);
   });
+});
+
+/** 出目の最大(サイコロ3個のアイテムで 6 × 3) */
+const MAX_DICE_TOTAL = 18;
+
+/**
+ * 登録済みの全シナリオの移動の検査。マップを編集して、どこかの駅でどの出目でも移動先がなくなる
+ * (手番が進まなくなる)ことを防ぐ。
+ */
+describe('登録済みシナリオの移動先', () => {
+  for (const { id, name } of listScenarios()) {
+    it(`${name}: 全駅 × 出目1〜${MAX_DICE_TOTAL} で移動先の候補が1件以上ある`, () => {
+      const { map } = getScenario(id);
+      const stuck: string[] = [];
+      for (const station of map.stations) {
+        for (let steps = 1; steps <= MAX_DICE_TOTAL; steps += 1) {
+          if (getReachableStations(map, station.id, steps).length === 0) {
+            stuck.push(`${station.id}(出目${steps})`);
+          }
+        }
+      }
+      expect(stuck).toEqual([]);
+    });
+  }
 });

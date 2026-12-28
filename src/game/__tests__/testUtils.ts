@@ -70,3 +70,32 @@ export const lineMap: GameMap = {
     { id: 'cd', fromStationId: 'C', toStationId: 'D' },
   ],
 };
+
+/** テスト用: 駅 ID と接続だけからマップを作る(座標は移動ルールに使わない) */
+export function graphMap(ids: string[], pairs: [string, string][]): GameMap {
+  return {
+    id: 'graph',
+    name: 'テスト用マップ',
+    regions: [{ id: 'r', name: '地域' }],
+    stations: ids.map((id, i) => ({
+      id,
+      name: id,
+      regionId: 'r',
+      stationType: 'normal' as const,
+      position: { x: i * 10, y: 0 },
+      connectedStationIds: [],
+      propertyIds: [],
+    })),
+    edges: pairs.map(([a, b]) => ({ id: `${a}-${b}`, fromStationId: a, toStationId: b })),
+  };
+}
+
+/** テスト用: 三角形の周回路 A-B-C(一周3歩で出発駅に戻れる) */
+export const triangleMap = graphMap(
+  ['A', 'B', 'C'],
+  [
+    ['A', 'B'],
+    ['B', 'C'],
+    ['C', 'A'],
+  ],
+);

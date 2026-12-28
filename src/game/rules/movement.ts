@@ -50,17 +50,65 @@ function buildAdjacency(map: GameMap): Map<StationId, StationId[]> {
 }
 
 /**
- * 1歩で進める駅。直前にいた駅(prev)へはすぐ引き返せない。行き止まり(ほかに進める駅がない)だけは折り返せる。
+ * 1歩で進める駅。直前にいた駅(prev)へはすぐ引き返せない。行き止まり(ほかに進める駅がない)ではそこで行き詰まり、
+ * 出目が余る枝はその出目では選べない。turnaround が true のときだけ、行き止まりで折り返せる(出目ちょうどに進める
+ * 経路が1つもない移動の救済。allowsTurnaround を参照)。prev が null(手番の初めの1歩)なら、どの接続駅へも進める。
  * 到達可能駅の計算と経路の復元・検査はすべてこの関数で1歩を決め、同じ移動ルールにそろえる。
  */
 function nextStations(
   adjacency: Map<StationId, StationId[]>,
   station: StationId,
   prev: StationId | null,
+  turnaround: boolean,
 ): StationId[] {
   const neighbors = adjacency.get(station) ?? [];
   const options = neighbors.filter((n) => n !== prev);
-  return options.length > 0 ? options : neighbors; // 行き止まり: 折り返しを許可
+  return options.length > 0 || !turnaround ? options : neighbors;
+}
+
+interface WalkState {
+  station: StationId;
+  prev: StationId | null;
+}
+
+/** (現在駅, 直前駅) の組を状態として steps 回展開し、steps 歩目に取りうる状態を返す */
+function walkFrontier(
+  adjacency: Map<StationId, StationId[]>,
+  fromStationId: StationId,
+  steps: number,
+  turnaround: boolean,
+): WalkState[] {
+  let frontier = new Map<string, WalkState>([
+    [`${fromStationId}|`, { station: fromStationId, prev: null }],
+  ]);
+  for (let step = 0; step < steps; step += 1) {
+    const next = new Map<string, WalkState>();
+    for (const { station, prev } of frontier.values()) {
+      for (const neighbor of nextStations(adjacency, station, prev, turnaround)) {
+        next.set(`${neighbor}|${station}`, { station: neighbor, prev: station });
+      }
+    }
+    frontier = next;
+    if (frontier.size === 0) break; // どの経路も行き詰まった
+  }
+  return [...frontier.values()];
+}
+
+/** 折り返しなしでは出目ちょうどに進める経路が1つもないか(その移動に限り、行き止まりでの折り返しを認める) */
+function needsTurnaround(
+  adjacency: Map<StationId, StationId[]>,
+  fromStationId: StationId,
+  steps: number,
+): boolean {
+  return walkFrontier(adjacency, fromStationId, steps, false).length === 0;
+}
+
+/**
+ * この移動で行き止まりでの折り返しを認めるか。通常は認めない。どの経路でも折り返さずには出目ちょうどに
+ * 進めないときだけ、その移動に限り認める(行き止まりの多いマップで移動先の候補が0件にならないための救済)。
+ */
+export function allowsTurnaround(map: GameMap, fromStationId: StationId, steps: number): boolean {
+  return steps > 0 && needsTurnaround(buildAdjacency(map), fromStationId, steps);
 }
 
 /**
@@ -68,7 +116,10 @@ function nextStations(
  *
  * 移動ルール:
  * - 1歩ごとに接続駅へ進む
- * - 直前にいた駅へすぐ引き返すことはできない(行き止まりの場合のみ折り返し可)
+ * - 直前にいた駅へすぐ引き返すことはできない。行き止まりでも折り返せないので、行き止まりより先まで出目が余る
+ *   枝はその出目では選べない(ちょうど行き止まりで止まる出目なら止まれる)。周回路を回って出発駅に戻るのは可
+ * - 手番の初めの1歩は、前の手番に来た方向へも進める
+ * - どの経路でも出目ちょうどに進めないときだけ、その移動に限り行き止まりで折り返せる(allowsTurnaround)
  */
 export function getReachableStations(
   map: GameMap,
@@ -79,22 +130,9 @@ export function getReachableStations(
     return [fromStationId];
   }
   const adjacency = buildAdjacency(map);
-
-  // (現在駅, 直前駅) の組を状態として steps 回展開する
-  let frontier = new Map<string, { station: StationId; prev: StationId | null }>();
-  frontier.set(`${fromStationId}|`, { station: fromStationId, prev: null });
-
-  for (let step = 0; step < steps; step += 1) {
-    const next = new Map<string, { station: StationId; prev: StationId | null }>();
-    for (const { station, prev } of frontier.values()) {
-      for (const neighbor of nextStations(adjacency, station, prev)) {
-        next.set(`${neighbor}|${station}`, { station: neighbor, prev: station });
-      }
-    }
-    frontier = next;
-  }
-
-  return [...new Set([...frontier.values()].map((f) => f.station))].sort();
+  let frontier = walkFrontier(adjacency, fromStationId, steps, false);
+  if (frontier.length === 0) frontier = walkFrontier(adjacency, fromStationId, steps, true);
+  return [...new Set(frontier.map((f) => f.station))].sort();
 }
 
 /**
@@ -104,12 +142,9 @@ export function getReachableStations(
 export type MoveStepCost = (prev: StationId | null, current: StationId, next: StationId) => number;
 
 export interface MovePathOptions {
-  /** 経路の好み(省略時は折り返しを避けるだけ)。画面が「路線を乗り換えにくい」などの好みを渡す */
+  /** 経路の好み(省略時は好みなし)。画面が「路線を乗り換えにくい」などの好みを渡す */
   stepCost?: MoveStepCost;
 }
-
-/** 行き止まりでの折り返しを含む経路は、ほかに経路があればなるべく選ばない */
-const TURNAROUND_COST = 10;
 
 interface PathNode {
   station: StationId;
@@ -120,10 +155,41 @@ interface PathNode {
 }
 
 /**
+ * (現在駅, 直前駅) の組を状態とし、歩数ごとに「その状態へ着く最も好ましい1歩前の状態」を覚えた層を作る。
+ * layers[i] は i 歩目に取りうる状態(layers[0] は出発点だけ)。
+ */
+function buildPathLayers(
+  adjacency: Map<StationId, StationId[]>,
+  fromStationId: StationId,
+  steps: number,
+  turnaround: boolean,
+  stepCost: MoveStepCost | undefined,
+): Map<string, PathNode>[] {
+  const layers: Map<string, PathNode>[] = [
+    new Map([[`${fromStationId}|`, { station: fromStationId, prev: null, cost: 0, parent: null }]]),
+  ];
+  for (let step = 0; step < steps; step += 1) {
+    const next = new Map<string, PathNode>();
+    for (const [key, node] of layers[step]) {
+      for (const neighbor of nextStations(adjacency, node.station, node.prev, turnaround)) {
+        const cost = node.cost + (stepCost?.(node.prev, node.station, neighbor) ?? 0);
+        const nextKey = `${neighbor}|${node.station}`;
+        const existing = next.get(nextKey);
+        if (!existing || cost < existing.cost) {
+          next.set(nextKey, { station: neighbor, prev: node.station, cost, parent: key });
+        }
+      }
+    }
+    layers.push(next);
+  }
+  return layers;
+}
+
+/**
  * 指定歩数ちょうどで着ける駅ごとに、そこへ着く合法な経路を1つずつ復元する(移動ルールは getReachableStations と同じ)。
  * 返す経路は出発駅から到着駅までの駅の並び(長さは steps + 1)。キーの集合は getReachableStations の結果と一致する。
  *
- * 同じ駅へ着く経路が複数あるときは、1歩ごとの好み(折り返し + options.stepCost)の合計が最も小さいものを代表にし、
+ * 同じ駅へ着く経路が複数あるときは、1歩ごとの好み(options.stepCost)の合計が最も小さいものを代表にし、
  * 同点なら探索順(駅・接続のデータの並び)で先に見つかったものにする。乱数は使わず、同じ入力なら必ず同じ経路になる。
  * これは表示(経路の下見・移動の演出)のための復元で、どの経路を通ったかでゲームの結果は変わらない。
  */
@@ -137,28 +203,9 @@ export function findMovePaths(
     return new Map([[fromStationId, [fromStationId]]]);
   }
   const adjacency = buildAdjacency(map);
-  const { stepCost } = options;
-
-  // (現在駅, 直前駅) の組を状態とし、歩数ごとに「その状態へ着く最も好ましい1歩前の状態」を覚えておく
-  const layers: Map<string, PathNode>[] = [
-    new Map([[`${fromStationId}|`, { station: fromStationId, prev: null, cost: 0, parent: null }]]),
-  ];
-  for (let step = 0; step < steps; step += 1) {
-    const next = new Map<string, PathNode>();
-    for (const [key, node] of layers[step]) {
-      for (const neighbor of nextStations(adjacency, node.station, node.prev)) {
-        const cost =
-          node.cost +
-          (neighbor === node.prev ? TURNAROUND_COST : 0) +
-          (stepCost?.(node.prev, node.station, neighbor) ?? 0);
-        const nextKey = `${neighbor}|${node.station}`;
-        const existing = next.get(nextKey);
-        if (!existing || cost < existing.cost) {
-          next.set(nextKey, { station: neighbor, prev: node.station, cost, parent: key });
-        }
-      }
-    }
-    layers.push(next);
+  let layers = buildPathLayers(adjacency, fromStationId, steps, false, options.stepCost);
+  if (layers[steps].size === 0) {
+    layers = buildPathLayers(adjacency, fromStationId, steps, true, options.stepCost);
   }
 
   // 到着駅ごとに最も好ましい最終状態を選ぶ(同点は先に見つかった方)
@@ -196,17 +243,23 @@ export function findMovePath(
 }
 
 /**
- * 駅の並びが移動ルールどおりの経路か(各歩が接続駅で、直前の駅へすぐ引き返していない。行き止まりの折り返しは可)。
- * 歩数は path.length - 1。
+ * 駅の並びが移動ルールどおりの経路か(各歩が接続駅で、直前の駅へすぐ引き返していない)。歩数は path.length - 1。
+ * 行き止まりでの折り返しは、その出発駅・歩数で折り返しを認める移動(allowsTurnaround)のときだけ合法。
  */
 export function isLegalMovePath(map: GameMap, path: StationId[]): boolean {
   if (path.length === 0 || !map.stations.some((s) => s.id === path[0])) return false;
   const adjacency = buildAdjacency(map);
-  for (let i = 1; i < path.length; i += 1) {
-    const prev = i >= 2 ? path[i - 2] : null;
-    if (!nextStations(adjacency, path[i - 1], prev).includes(path[i])) return false;
-  }
-  return true;
+  const follows = (turnaround: boolean) =>
+    path.every(
+      (station, i) =>
+        i === 0 ||
+        nextStations(adjacency, path[i - 1], i >= 2 ? path[i - 2] : null, turnaround).includes(
+          station,
+        ),
+    );
+  // 折り返さない経路があるならその移動では折り返しを認めないので、折り返さない経路はいつも合法
+  if (follows(false)) return true;
+  return needsTurnaround(adjacency, path[0], path.length - 1) && follows(true);
 }
 
 /**

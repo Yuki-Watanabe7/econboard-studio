@@ -412,6 +412,7 @@ export function RouteSummary({
   );
   const nameOf = (id: StationId) => G.map.stations.find((s) => s.id === id)?.name ?? id;
   const lineById = new Map(routeModel.lines.map((l) => [l.id, l]));
+  // 折り返しは、折り返さずには出目ちょうどに進めない移動の救済でだけ起きる(rules/movement.ts の allowsTurnaround)
   const turnarounds = path.filter((id, i) => i >= 2 && path[i - 2] === id).length;
   return (
     <div className="route-summary">
