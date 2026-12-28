@@ -6,7 +6,7 @@ import { createInitialState } from '../../game/initialState';
 import { DESTINATION_REWARD } from '../../game/rules/destination';
 import { applyDiceRoll } from '../../game/rules/movement';
 import { finalizeGame } from '../../game/rules/settlement';
-import { getTurnActions } from '../../game/rules/turnActions';
+import { getPropertyActions, getTurnActions } from '../../game/rules/turnActions';
 import { sampleItems } from '../../game/sampleData';
 import { getScenario } from '../../game/scenarios';
 import type { GameState } from '../../game/types';
@@ -235,6 +235,7 @@ describe('移動先の選択と到着プレビュー', () => {
         currentPlayerId: '0',
         phase: 'choose',
         actions: getTurnActions(G, sampleItems),
+        propertyActions: getPropertyActions(G),
         rollTiming: rollTiming('full', 1),
         selectedStationName: '神田',
         onRoll: vi.fn(),

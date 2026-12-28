@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../../game/initialState';
 import { applyDiceRoll } from '../../game/rules/movement';
 import { finalizeGame } from '../../game/rules/settlement';
-import { getTurnActions } from '../../game/rules/turnActions';
+import { getPropertyActions, getTurnActions } from '../../game/rules/turnActions';
 import { sampleItems } from '../../game/sampleData';
 import type { GameState } from '../../game/types';
 import { ActionDock } from '../ActionDock';
@@ -78,6 +78,7 @@ function renderDock(
       currentPlayerId: G.currentPlayerId,
       phase,
       actions: getTurnActions(G, sampleItems),
+      propertyActions: getPropertyActions(G),
       rollTiming: rollTiming('full', Math.max(1, G.lastDiceRolls.length)),
       onRoll: vi.fn(),
       onUseItem: vi.fn(),
@@ -324,8 +325,28 @@ describe('手番の操作部', () => {
     expect(html).toMatch(/<button type="button" class="button-primary"[^>]*>ターン終了/);
     expect(html).toContain(`${station.name}に到着しました。物件を買うなら今のうちに。`);
     expect(html).toContain('この駅の物件');
+    expect(html).toContain(`<span class="chip-count">買える ${station.propertyIds.length}</span>`);
     expect(html).not.toContain('action-dock-hint');
     expect(html).toContain('<li class="is-current" aria-current="step">到着後</li>');
+
+    // 現金が足りなければ「買える」ではなく未所有の件数を控えめに出し、物件を買うよう促さない
+    const poor: GameState = {
+      ...G,
+      players: G.players.map((p) => (p.id === '0' ? { ...p, cash: 0 } : p)),
+    };
+    const poorHtml = renderDock(poor, 'arrived');
+    expect(poorHtml).not.toContain('物件を買うなら今のうちに');
+    expect(poorHtml).toContain(
+      `<span class="chip-count chip-count--muted">未所有 ${station.propertyIds.length}</span>`,
+    );
+  });
+
+  it('取引の提案が届いていれば、操作部からトレードのパネルを開ける(移動中は出さない)', () => {
+    const G0 = createInitialState(2, { startingItemIds: [] });
+    const pendingTrade = { fromName: 'プレイヤー1', toName: 'プレイヤー2' };
+    const html = renderDock(G0, 'start', { pendingTrade });
+    expect(html).toContain('取引の提案 プレイヤー1→プレイヤー2');
+    expect(renderDock(G0, 'moving', { pendingTrade })).not.toContain('取引の提案');
   });
 
   it('移動中: スキップだけを押せ、残りの駅数を目盛りで示し、ターン終了・アイテムは到着まで待たせる', () => {
@@ -392,18 +413,31 @@ describe('ゲーム画面の手番の流れ', () => {
     expect(count(html, /サイコロの振り直しで振り直す/g)).toBe(2); // 操作部と移動先パネル
   });
 
-  it('アイテムのパネルは使えるタイミングを示し、今使えないものは理由を出す', () => {
+  it('アイテムのパネルは使えるタイミングを手番の流れの中で示し、今使えないものは理由を出す', () => {
     const G = createInitialState(2, { startingItemIds: ['double-dice', 'reroll-dice'] });
+    const items = getTurnActions(G, sampleItems).items;
     const html = renderToStaticMarkup(
-      createElement(ItemPanel, { G, currentPlayerId: '0', onUseItem: vi.fn() }),
+      createElement(ItemPanel, { G, currentPlayerId: '0', items, onUseItem: vi.fn() }),
     );
     expect(html).toContain('今使える');
-    expect(html).toContain('サイコロを振る前に使えます');
+    expect(html).toContain('aria-label="使えるタイミング: 振る前"');
+    expect(html).toContain('aria-label="使えるタイミング: 振った後"');
+    // 今の手番のタイミング(振る前)に印を付ける
+    expect(count(html, /class="timing-chip is-usable is-now"/g)).toBe(1);
+    expect(count(html, /class="timing-chip is-now"/g)).toBe(1);
     expect(html).toContain('今は使えません — サイコロを振った後、行き先を選ぶ前に使えます');
     expect(count(html, /disabled=""/g)).toBe(1);
+    // 所持上限までの空き枠
+    expect(count(html, /class="item-slot-empty"/g)).toBe(1);
     // サイコロが転がっている間などはすべて押せなくする
     const disabled = renderToStaticMarkup(
-      createElement(ItemPanel, { G, currentPlayerId: '0', onUseItem: vi.fn(), disabled: true }),
+      createElement(ItemPanel, {
+        G,
+        currentPlayerId: '0',
+        items,
+        onUseItem: vi.fn(),
+        disabled: true,
+      }),
     );
     expect(count(disabled, /disabled=""/g)).toBe(2);
   });

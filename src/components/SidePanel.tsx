@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 
-export type SideTab = 'move' | 'property' | 'items' | 'trade' | 'log';
+export type SideTab = 'move' | 'property' | 'assets' | 'items' | 'trade' | 'log';
 
 const TABS: { id: SideTab; label: string; icon: IconName }[] = [
   { id: 'move', label: '移動先', icon: 'train' },
   { id: 'property', label: '物件', icon: 'building' },
+  { id: 'assets', label: '資産', icon: 'chart' },
   { id: 'items', label: 'アイテム', icon: 'bag' },
   { id: 'trade', label: 'トレード', icon: 'exchange' },
   { id: 'log', label: 'ログ', icon: 'news' },
@@ -23,7 +24,7 @@ interface SidePanelProps {
 }
 
 /**
- * 移動先・物件・アイテム・トレード・ログを必要なときに開く右側のパネル。
+ * 移動先・物件(この駅の物件の購入)・資産(順位と保有物件)・アイテム・トレード・ログを必要なときに開く右側のパネル。
  * 閉じている間は盤面を広く使い、タブの列だけを残す。
  */
 export function SidePanel({

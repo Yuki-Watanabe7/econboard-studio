@@ -54,6 +54,11 @@ interface StationViewProps {
   category?: string;
   /** 駅にある物件の所有者(物件の順、未所有は null)。省略時は所有状況を出さない */
   owners?: (PlayerId | null)[];
+  /**
+   * 保有物件を見ているプレイヤー。この駅に1件でも持っていれば、そのプレイヤー色の輪で囲む
+   * (駅の物件をすべて持っていれば実線、一部なら破線)
+   */
+  ownerHighlightId?: PlayerId | null;
   /** 読み上げ・ツールチップ用の説明(種別・物件数など) */
   description: string;
   onSelect?: (stationId: string) => void;
@@ -64,7 +69,7 @@ interface StationViewProps {
 
 /**
  * SVG 上の駅1つ。重なりやすい印は半径を変えて同心円に分ける:
- * 駅マーク(+物件の所有状況の玉) → 目的地(朱の輪と旗) → 移動候補・選択中(青の輪)。
+ * 駅マーク(+物件の所有状況の玉) → 目的地(朱の輪と旗)・保有物件を見ているプレイヤーの輪 → 移動候補・選択中(青の輪)。
  * 駒は駅とは別の層(PieceLayer)で駅マークの上に描く。
  * 移動先の選択中は候補以外を薄くし、操作対象から外す(誤選択の防止)。
  */
@@ -79,6 +84,7 @@ export function StationView({
   isDestination,
   category,
   owners,
+  ownerHighlightId = null,
   description,
   onSelect,
   onFocusCandidate,
@@ -88,6 +94,9 @@ export function StationView({
   const kind = markerKind(station);
   const radius = markerRadius(station);
   const muted = choosing && !isCandidate;
+  const ownedByHighlight = ownerHighlightId
+    ? (owners ?? []).filter((o) => o === ownerHighlightId).length
+    : 0;
   const interactive = choosing && isCandidate && onSelect !== undefined;
   const classes = [
     'station',
@@ -131,6 +140,13 @@ export function StationView({
             </>
           )}
           {isSelected && !isCandidate && <circle r={radius + 9} className="station-inspect-ring" />}
+          {ownedByHighlight > 0 && (
+            <circle
+              r={radius + 5}
+              className={`station-owner-ring ${ownedByHighlight < (owners?.length ?? 0) ? 'is-partial' : ''}`}
+              style={{ stroke: playerColor(ownerHighlightId!) }}
+            />
+          )}
           <StationMark
             kind={kind}
             hasProperties={station.propertyIds.length > 0}

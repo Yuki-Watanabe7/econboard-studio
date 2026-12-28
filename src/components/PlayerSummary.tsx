@@ -21,6 +21,8 @@ interface PlayerSummaryProps {
   changes?: BalanceChange[];
   /** 変化の見分け(新しい操作の結果のたびに変わり、変化の札を出し直す) */
   changeKey?: string;
+  /** プレイヤーを押したとき、その人の保有資産を開く */
+  onOpenHoldings?: (playerId: string) => void;
 }
 
 /** 集めた物件(業種の絵柄と件数)と所持アイテム(絵柄と空き枠)を1行で見せる */
@@ -80,8 +82,17 @@ function Collection({ G, player }: { G: GameState; player: Player }) {
   );
 }
 
-/** 全プレイヤーの要約(駒・順位・現在地・現金・総資産・集めた物件とアイテム)。常に画面下部に出す */
-export function PlayerSummary({ G, currentPlayerId, changes = [], changeKey }: PlayerSummaryProps) {
+/**
+ * 全プレイヤーの要約(駒・順位・現在地・総資産・現金・物件数・集めた物件とアイテム)。常に画面下部に出す。
+ * 順位の基準の総資産を先に置く。押すと「資産」パネルでその人の保有物件を開く。
+ */
+export function PlayerSummary({
+  G,
+  currentPlayerId,
+  changes = [],
+  changeKey,
+  onOpenHoldings,
+}: PlayerSummaryProps) {
   // 順位は最終順位と同じ規則(同額同順位・破産者は下位)で、現在の総資産から並べる
   const ranks = new Map(buildFinalRanking(G).map((e) => [e.playerId, e.rank]));
   return (
@@ -105,16 +116,32 @@ export function PlayerSummary({ G, currentPlayerId, changes = [], changeKey }: P
                 size={26}
                 className="player-card-piece"
               />
-              <span className="player-card-name" title={pieceStyle(player.id).modelLabel}>
-                {player.name}
-              </span>
+              {onOpenHoldings ? (
+                // カード全体を押せるようにする(::after で広げる。カードの中に入れ子のボタンは置かない)
+                <button
+                  type="button"
+                  className="player-card-name player-card-open"
+                  onClick={() => onOpenHoldings(player.id)}
+                  title={`${player.name}(${pieceStyle(player.id).modelLabel})の資産を見る`}
+                >
+                  {player.name}
+                </button>
+              ) : (
+                <span className="player-card-name" title={pieceStyle(player.id).modelLabel}>
+                  {player.name}
+                </span>
+              )}
               {bankrupt ? (
                 <span className="bankrupt-badge">破産</span>
               ) : change ? (
                 // 直前の操作で現金・総資産が動いた間は、順位の札の位置にその増減を出す(名前を詰めないため)
                 <BalanceDelta key={changeKey} change={change} />
               ) : (
-                <span className="rank-badge">{ranks.get(player.id)}位</span>
+                <span
+                  className={`rank-badge ${ranks.get(player.id) === 1 ? 'rank-badge--top' : ''}`}
+                >
+                  {ranks.get(player.id)}位
+                </span>
               )}
             </div>
             <div className="player-card-location">
@@ -126,12 +153,12 @@ export function PlayerSummary({ G, currentPlayerId, changes = [], changeKey }: P
             </div>
             <dl className="player-card-stats">
               <div>
-                <dt>現金</dt>
-                <dd>{formatMoney(player.cash)}</dd>
-              </div>
-              <div>
                 <dt>総資産</dt>
                 <dd className="net-worth">{formatMoney(player.netWorth)}</dd>
+              </div>
+              <div>
+                <dt>現金</dt>
+                <dd>{formatMoney(player.cash)}</dd>
               </div>
               <div>
                 <dt>物件</dt>

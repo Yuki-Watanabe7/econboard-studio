@@ -38,6 +38,15 @@ function modifierApplies(
   return modifier.target.id === category;
 }
 
+/** その物件(地域・業種)に効いている経済イベントの効果(発生した順) */
+export function getModifiersFor(
+  economicState: EconomicState,
+  regionId: RegionId,
+  category: Property['category'],
+): EconomicModifier[] {
+  return economicState.activeModifiers.filter((m) => modifierApplies(m, regionId, category));
+}
+
 /** その物件に効いている収益率倍率(該当 modifier の積) */
 export function getYieldMultiplier(
   economicState: EconomicState,

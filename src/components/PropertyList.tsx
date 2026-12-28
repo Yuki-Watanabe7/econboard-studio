@@ -1,25 +1,12 @@
-import type { GameState, Property, PropertyId } from '../game/types';
-import { calculatePropertyIncome } from '../game/rules/economy';
-import { formatRate } from '../game/rules/propertyValuation';
+import type { CSSProperties } from 'react';
+import { appraiseStationProperties, type PropertyAppraisal } from '../game/rules/holdings';
+import type { PropertyActions, PropertyPurchaseAction } from '../game/rules/turnActions';
+import type { EconomicEvent, GameState, PropertyId } from '../game/types';
 import { CategoryBadge, CategoryTile } from './art/CategoryArt';
 import { PlayerTag } from './art/PlayerPiece';
+import { ModifierTags, MoneyGlossary, PropertyFigures } from './assets/PropertyFacts';
 import { formatMoney, playerColor } from './constants';
-
-/** 基準価格からの変動表示(年次価格改定の結果)。変動がなければ何も出さない */
-function PriceTrend({ property }: { property: Property }) {
-  if (property.price === property.basePrice) return null;
-  const rate = (property.price - property.basePrice) / property.basePrice;
-  const direction = rate > 0 ? 'up' : 'down';
-  return (
-    <span
-      className={`price-trend price-trend--${direction}`}
-      title={`基準価格 ${property.basePrice.toLocaleString()}G`}
-    >
-      {rate > 0 ? '▲' : '▼'}
-      {formatRate(rate)}
-    </span>
-  );
-}
+import { Icon } from './Icon';
 
 /** 1〜3 の段階を点で表す */
 function Level({ label, value }: { label: string; value: number }) {
@@ -36,92 +23,201 @@ function Level({ label, value }: { label: string; value: number }) {
 }
 
 interface PropertyListProps {
+  /** 画面に見せている状態(移動の演出の間は移動前の状態) */
   G: GameState;
   currentPlayerId: string;
-  canBuy: boolean;
+  /** 現在手番のプレイヤーがいる駅の物件の購入可否(rules/turnActions.ts の getPropertyActions) */
+  actions: PropertyActions;
+  economicEvents: EconomicEvent[];
+  /** 連打を防ぐため操作を受け付けない間は true(押しても捨てられる) */
+  locked?: boolean;
   onBuy: (propertyId: PropertyId) => void;
+  /** 所有者の名前から、その人の保有資産を開く */
+  onShowHoldings?: (playerId: string) => void;
 }
 
-/** 現在プレイヤーがいる駅の物件一覧と購入ボタン(物件ごとに業種の絵札を添える) */
-export function PropertyList({ G, currentPlayerId, canBuy, onBuy }: PropertyListProps) {
+/**
+ * 現在手番のプレイヤーがいる駅の物件。物件ごとに業種の絵札・価格・年間収益・所有者と、
+ * 今買えるか(買えないなら理由)を1枚のカードにまとめ、買える物件は「〇〇Gで購入」で買う。
+ * 購入の可否はルール層の判定(getPropertyActions)をそのまま使い、画面では判定しない。
+ */
+export function PropertyList({
+  G,
+  currentPlayerId,
+  actions,
+  economicEvents,
+  locked = false,
+  onBuy,
+  onShowHoldings,
+}: PropertyListProps) {
   const player = G.players.find((p) => p.id === currentPlayerId);
-  if (!player) return null;
-  const station = G.map.stations.find((s) => s.id === player.currentStationId);
-  if (!station) return null;
-  const properties = G.properties.filter((p) => p.stationId === station.id);
+  const station = G.map.stations.find((s) => s.id === actions.stationId);
+  if (!player || !station) return null;
+  const appraisals = appraiseStationProperties(G, station.id);
+  const actionOf = new Map(actions.properties.map((a) => [a.propertyId, a]));
+  const unowned = actions.properties.filter(
+    (a) => a.outlook === 'affordable' || a.outlook === 'short',
+  );
+  const buyable = actions.properties.filter((a) => a.availability.available);
 
   return (
-    <section className="sheet-section">
-      <h3>{station.name} の物件</h3>
-      {properties.length === 0 && <p className="muted">この駅に物件はない</p>}
-      {properties.length > 0 && !canBuy && !G.gameOver && (
-        <p className="muted">駅に到着した手番で購入できる</p>
+    <section className="sheet-section property-sheet" aria-label={`${station.name} の物件`}>
+      <h3>
+        {station.name} の物件
+        <span className="sheet-count">所持金 {formatMoney(player.cash)}</span>
+      </h3>
+      {appraisals.length === 0 ? (
+        <p className="muted">この駅に物件はありません。</p>
+      ) : (
+        <p className="property-summary">
+          {appraisals.length}件のうち未所有 {unowned.length}件
+          {buyable.length > 0 && <strong>(今買える {buyable.length}件)</strong>}
+        </p>
       )}
       <ul className="property-list">
-        {properties.map((property) => {
-          const income = calculatePropertyIncome(property, station.regionId, G.economicState);
-          const owner = property.ownerPlayerId
-            ? G.players.find((p) => p.id === property.ownerPlayerId)
-            : null;
-          const affordable = player.cash >= property.price;
-          return (
-            <li
-              key={property.id}
-              className={`property-card ${owner ? 'property-card--owned' : ''}`}
-              style={owner ? { borderLeftColor: playerColor(owner.id) } : undefined}
-            >
-              <div className="property-main">
-                <CategoryTile category={property.category} size={44} className="property-art" />
-                <div className="property-title">
-                  <span className="property-name">{property.name}</span>
-                  <CategoryBadge category={property.category} />
-                </div>
-              </div>
-              <div className="property-figures">
-                <div>
-                  <span className="figure-label">価格</span>
-                  <span className="figure-value">
-                    {formatMoney(property.price)} <PriceTrend property={property} />
-                  </span>
-                </div>
-                <div>
-                  <span className="figure-label">年間収益</span>
-                  <span className="figure-value">
-                    {formatMoney(income)}
-                    <span className="figure-note">
-                      ({Math.round(property.baseYieldRate * 100)}%)
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <div className="property-levels">
-                <Level label="リスク" value={property.riskLevel} />
-                <Level label="成長性" value={property.growthPotential} />
-              </div>
-              {property.description && (
-                <p className="property-description">{property.description}</p>
-              )}
-              <div className="property-action">
-                {owner ? (
-                  <PlayerTag playerId={owner.id} name={owner.name} suffix=" 所有" />
-                ) : canBuy ? (
-                  <button
-                    type="button"
-                    className="button-primary button-small"
-                    disabled={!affordable}
-                    onClick={() => onBuy(property.id)}
-                    title={affordable ? undefined : '現金が足りません'}
-                  >
-                    購入する
-                  </button>
-                ) : (
-                  <span className="muted">未所有</span>
-                )}
-              </div>
-            </li>
-          );
+        {appraisals.map((appraisal) => {
+          const action = actionOf.get(appraisal.property.id);
+          return action ? (
+            <PurchaseCard
+              key={appraisal.property.id}
+              G={G}
+              appraisal={appraisal}
+              action={action}
+              cash={player.cash}
+              economicEvents={economicEvents}
+              locked={locked}
+              onBuy={onBuy}
+              onShowHoldings={onShowHoldings}
+            />
+          ) : null;
         })}
       </ul>
+      {appraisals.length > 0 && <MoneyGlossary />}
     </section>
+  );
+}
+
+const STATUS_LABEL = {
+  affordable: '未所有',
+  short: '資金不足',
+  ownedBySelf: '所有中',
+  ownedByOther: '所有済み',
+} as const;
+
+function PurchaseCard({
+  G,
+  appraisal,
+  action,
+  cash,
+  economicEvents,
+  locked,
+  onBuy,
+  onShowHoldings,
+}: {
+  G: GameState;
+  appraisal: PropertyAppraisal;
+  action: PropertyPurchaseAction;
+  cash: number;
+  economicEvents: EconomicEvent[];
+  locked: boolean;
+  onBuy: (propertyId: PropertyId) => void;
+  onShowHoldings?: (playerId: string) => void;
+}) {
+  const { property } = appraisal;
+  const owner = property.ownerPlayerId
+    ? G.players.find((p) => p.id === property.ownerPlayerId)
+    : undefined;
+  const { outlook, availability } = action;
+  const status = availability.available ? '購入できます' : STATUS_LABEL[outlook];
+  const titleId = `property-${property.id}`;
+  return (
+    <li
+      className={`property-card property-card--${outlook} ${availability.available ? 'property-card--buyable' : ''}`}
+      style={owner ? ({ '--owner-color': playerColor(owner.id) } as CSSProperties) : undefined}
+      aria-labelledby={titleId}
+    >
+      <div className="property-main">
+        <CategoryTile category={property.category} size={46} className="property-art" />
+        <div className="property-title">
+          <span id={titleId} className="property-name">
+            {property.name}
+          </span>
+          <CategoryBadge category={property.category} />
+        </div>
+        <span
+          className={`property-status property-status--${availability.available ? 'buyable' : outlook}`}
+        >
+          {outlook === 'ownedBySelf' && <Icon name="check" size={13} />}
+          {status}
+        </span>
+      </div>
+      <PropertyFigures appraisal={appraisal} />
+      <ModifierTags appraisal={appraisal} economicEvents={economicEvents} />
+      <div className="property-levels">
+        <Level label="リスク" value={property.riskLevel} />
+        <Level label="成長性" value={property.growthPotential} />
+      </div>
+      {property.description && <p className="property-description">{property.description}</p>}
+      <div className="property-action">
+        {owner ? (
+          <OwnerLine ownerId={owner.id} ownerName={owner.name} onShowHoldings={onShowHoldings} />
+        ) : (
+          <>
+            <button
+              type="button"
+              className={`${availability.available ? 'button-primary' : 'button-secondary'} property-buy ${
+                availability.available && locked ? 'is-arming' : ''
+              }`}
+              disabled={!availability.available}
+              aria-disabled={(availability.available && locked) || undefined}
+              aria-describedby={`${titleId}-note`}
+              onClick={() => onBuy(property.id)}
+            >
+              <Icon name="building" size={16} />
+              {formatMoney(property.price)}で購入
+            </button>
+            <span
+              id={`${titleId}-note`}
+              className={availability.available ? 'property-after' : 'action-reason'}
+            >
+              {availability.available ? (
+                <>購入後の現金 {formatMoney(cash - property.price)}</>
+              ) : (
+                <>
+                  <Icon name="info" size={13} />
+                  {availability.reason}
+                </>
+              )}
+            </span>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** 持ち主(押すとその人の保有資産を開く) */
+function OwnerLine({
+  ownerId,
+  ownerName,
+  onShowHoldings,
+}: {
+  ownerId: string;
+  ownerName: string;
+  onShowHoldings?: (playerId: string) => void;
+}) {
+  const tag = <PlayerTag playerId={ownerId} name={ownerName} suffix=" の物件" />;
+  return onShowHoldings ? (
+    <button
+      type="button"
+      className="owner-link"
+      onClick={() => onShowHoldings(ownerId)}
+      title={`${ownerName}の保有資産を見る`}
+    >
+      {tag}
+      <Icon name="chevronRight" size={14} />
+    </button>
+  ) : (
+    tag
   );
 }

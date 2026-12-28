@@ -1,65 +1,90 @@
-import type { GameState } from '../game/types';
-import { MAX_INVENTORY_SIZE, isInventoryFull } from '../game/rules/items';
-import { sampleItems, shopOffers } from '../game/sampleData';
+import type { ShopActions } from '../game/rules/turnActions';
+import { MAX_INVENTORY_SIZE } from '../game/rules/items';
+import type { GameState, ItemId } from '../game/types';
 import { ItemTile } from './art/ItemArt';
+import { formatMoney } from './constants';
+import { Icon } from './Icon';
+import { TimingChips } from './ItemPanel';
 
 interface ShopPanelProps {
+  /** 画面に見せている状態 */
   G: GameState;
   currentPlayerId: string;
-  onBuy: (itemId: string) => void;
+  /** 品ごとの購入可否(rules/turnActions.ts の getShopActions)。ショップにいなければ null */
+  shop: ShopActions | null;
+  /** 連打を防ぐため操作を受け付けない間は true(押しても捨てられる) */
+  locked?: boolean;
+  onBuy: (itemId: ItemId) => void;
 }
 
 /**
- * ショップマス到着時に表示する購入パネル。
- * 現在手番のプレイヤーがショップマス(stationType: 'shop')にいる場合のみ描画する。
+ * ショップマスの品揃え。品ごとに絵札・値札・使えるタイミング・効果と、今買えるか(買えないなら理由)を出す。
+ * 現在手番のプレイヤーがショップマスにいるときだけ描画する。購入の可否はルール層の判定をそのまま使う。
  */
-export function ShopPanel({ G, currentPlayerId, onBuy }: ShopPanelProps) {
+export function ShopPanel({ G, currentPlayerId, shop, locked = false, onBuy }: ShopPanelProps) {
   const player = G.players.find((p) => p.id === currentPlayerId);
-  if (!player) return null;
-
-  const station = G.map.stations.find((s) => s.id === player.currentStationId);
-  if (station?.stationType !== 'shop') return null;
-
-  const canBuyHere = !G.gameOver && G.turnStage === 'arrived' && !player.status.bankrupt;
-  const full = isInventoryFull(player);
+  const station = G.map.stations.find((s) => s.id === shop?.stationId);
+  if (!player || !shop || !station) return null;
+  const emptySlots = MAX_INVENTORY_SIZE - player.inventory.length;
 
   return (
-    <section className="sheet-section sheet-section--shop">
-      <h3>ショップ({station.name})</h3>
-      {full && (
-        <p className="muted">所持上限({MAX_INVENTORY_SIZE}個)に達しているため購入できません。</p>
-      )}
-      <ul className="item-list">
-        {shopOffers.map((offer) => {
-          const definition = sampleItems.find((d) => d.id === offer.itemId);
-          if (!definition) return null;
-          const affordable = player.cash >= offer.price;
-          const usable = canBuyHere && !full && affordable;
-          const reason = !canBuyHere
-            ? '今は購入できない'
-            : full
-              ? '所持上限に達している'
-              : !affordable
-                ? '現金が足りない'
-                : undefined;
+    <section className="sheet-section shop" aria-label={`${station.name} のショップ`}>
+      <h3>
+        <Icon name="bag" size={16} />
+        ショップ({station.name})
+        <span className="sheet-count">所持金 {formatMoney(player.cash)}</span>
+      </h3>
+      <p className={`shop-capacity ${shop.inventoryFull ? 'is-full' : ''}`}>
+        {shop.inventoryFull
+          ? `所持上限(${MAX_INVENTORY_SIZE}個)に達しています。アイテムを使うと空きができます。`
+          : `あと${emptySlots}個まで持てます(${player.inventory.length}/${MAX_INVENTORY_SIZE})`}
+      </p>
+      <ul className="shop-shelf">
+        {shop.offers.map(({ offer, definition, availability }) => {
+          const id = `shop-${offer.itemId}`;
           return (
-            <li key={offer.itemId} className="item-card">
-              <ItemTile definition={definition} size={48} className="item-art" />
-              <div className="item-body">
-                <div className="item-main">
-                  <span className="item-name">{definition.name}</span>
-                  <span className="shop-price">{offer.price.toLocaleString()}G</span>
+            <li
+              key={offer.itemId}
+              className={`shop-item ${availability.available ? 'shop-item--buyable' : ''}`}
+              aria-labelledby={id}
+            >
+              <ItemTile definition={definition} size={52} className="item-art" />
+              <div className="shop-item-body">
+                <div className="shop-item-head">
+                  <span id={id} className="item-name">
+                    {definition.name}
+                  </span>
+                  <span className="price-tag">{formatMoney(offer.price)}</span>
                 </div>
+                <TimingChips definition={definition} turnStage={null} />
                 <p className="item-description">{definition.description}</p>
-                <button
-                  type="button"
-                  className="button-primary button-small"
-                  disabled={!usable}
-                  onClick={() => onBuy(offer.itemId)}
-                  title={reason}
-                >
-                  購入する
-                </button>
+                <div className="shop-item-action">
+                  <button
+                    type="button"
+                    className={`${availability.available ? 'button-primary' : 'button-secondary'} button-small ${
+                      availability.available && locked ? 'is-arming' : ''
+                    }`}
+                    disabled={!availability.available}
+                    aria-disabled={(availability.available && locked) || undefined}
+                    aria-describedby={`${id}-note`}
+                    onClick={() => onBuy(offer.itemId)}
+                  >
+                    {formatMoney(offer.price)}で買う
+                  </button>
+                  <span
+                    id={`${id}-note`}
+                    className={availability.available ? 'property-after' : 'action-reason'}
+                  >
+                    {availability.available ? (
+                      <>購入後の現金 {formatMoney(player.cash - offer.price)}</>
+                    ) : (
+                      <>
+                        <Icon name="info" size={13} />
+                        {availability.reason}
+                      </>
+                    )}
+                  </span>
+                </div>
               </div>
             </li>
           );

@@ -1,6 +1,17 @@
-import type { GameState, ItemDefinition, ItemUsageTiming, PlayerId } from '../types';
-import { findPlayer } from './helpers';
-import { isItemUsableNow } from './items';
+import type {
+  GameState,
+  ItemDefinition,
+  ItemUsageTiming,
+  PlayerId,
+  PropertyId,
+  ShopOffer,
+  StationId,
+  TradeOffer,
+} from '../types';
+import { findPlayer, findStation } from './helpers';
+import { MAX_INVENTORY_SIZE, isInventoryFull, isItemUsableNow } from './items';
+import type { PurchaseOutlook } from './preview';
+import { validateTradeAcceptance, validateTradeOffer, type TradeOfferInput } from './trade';
 
 /**
  * 手番の操作ができるかどうかと、できないときの理由。
@@ -35,6 +46,15 @@ function unavailable(reason: string): ActionAvailability {
   return { available: false, reason };
 }
 
+/** ゲーム終了・破産など、手番のどの操作もできない理由(なければ null) */
+function blockedReason(state: GameState, playerId: PlayerId): string | null {
+  const player = findPlayer(state, playerId);
+  if (state.gameOver) return 'ゲームは終了しました';
+  if (!player) return 'プレイヤーが見つかりません';
+  if (player.status.bankrupt) return `${player.name}は破産しています`;
+  return null;
+}
+
 /** 使用タイミングの言い表し。「〜に使えます」の形で理由に使う */
 const TIMING_LABELS: Record<ItemUsageTiming, string> = {
   beforeRoll: 'サイコロを振る前',
@@ -49,19 +69,13 @@ export function describeUsableTimings(definition: Pick<ItemDefinition, 'usableTi
 }
 
 /**
- * 現在手番のプレイヤーが今できる操作を判定する。
- * 物件・ショップの購入可否は物件一覧・ショップがそれぞれ表示するため、ここでは扱わない。
+ * 現在手番のプレイヤーが今できる手番の操作(サイコロ・移動・ターン終了・アイテム)を判定する。
+ * 物件の購入・ショップ・トレードは getPropertyActions / getShopActions / getTradeActions で判定する。
  */
 export function getTurnActions(state: GameState, itemDefinitions: ItemDefinition[]): TurnActions {
   const playerId = state.currentPlayerId;
   const player = findPlayer(state, playerId);
-  const blocked = state.gameOver
-    ? 'ゲームは終了しました'
-    : !player
-      ? 'プレイヤーが見つかりません'
-      : player.status.bankrupt
-        ? `${player.name}は破産しています`
-        : null;
+  const blocked = blockedReason(state, playerId);
 
   const items: ItemActionAvailability[] = (player?.inventory ?? []).flatMap((owned) => {
     const definition = itemDefinitions.find((d) => d.id === owned.itemId);
@@ -114,4 +128,192 @@ export function getTurnActions(state: GameState, itemDefinitions: ItemDefinition
         items,
       };
   }
+}
+
+/** 物件1件を今買えるか(現在手番のプレイヤーがいる駅の物件) */
+export interface PropertyPurchaseAction {
+  propertyId: PropertyId;
+  /** 所有者と所持金から見た区分(rules/preview.ts の到着プレビューと同じ区分) */
+  outlook: PurchaseOutlook;
+  /** outlook が short のときの不足額。それ以外は 0 */
+  shortfall: number;
+  /** 購入(buyProperty)を今送れるか。できないときは理由 */
+  availability: ActionAvailability;
+}
+
+export interface PropertyActions {
+  /** 現在手番のプレイヤーがいる駅(いなければ null) */
+  stationId: StationId | null;
+  /** 駅にある物件の購入可否(駅データの propertyIds の順) */
+  properties: PropertyPurchaseAction[];
+}
+
+/**
+ * 現在手番のプレイヤーがいる駅の物件を、今買えるかと買えない理由。
+ * 判定は game.ts の buyProperty move(ゲーム終了・到着後か)と property.ts の buyProperty に合わせてある。
+ */
+export function getPropertyActions(state: GameState): PropertyActions {
+  const playerId = state.currentPlayerId;
+  const player = findPlayer(state, playerId);
+  const station = player ? findStation(state, player.currentStationId) : undefined;
+  if (!player || !station) return { stationId: null, properties: [] };
+  const blocked = blockedReason(state, playerId);
+
+  const properties = station.propertyIds.flatMap((propertyId): PropertyPurchaseAction[] => {
+    const property = state.properties.find((p) => p.id === propertyId);
+    if (!property) return [];
+    let outlook: PurchaseOutlook;
+    if (property.ownerPlayerId === playerId) outlook = 'ownedBySelf';
+    else if (property.ownerPlayerId !== null) outlook = 'ownedByOther';
+    else outlook = player.cash >= property.price ? 'affordable' : 'short';
+    const shortfall = outlook === 'short' ? property.price - player.cash : 0;
+    const owner = property.ownerPlayerId ? findPlayer(state, property.ownerPlayerId) : undefined;
+
+    let availability: ActionAvailability;
+    if (blocked) availability = unavailable(blocked);
+    else if (outlook === 'ownedBySelf') availability = unavailable('すでに所有しています');
+    else if (outlook === 'ownedByOther')
+      availability = unavailable(`${owner?.name ?? '他のプレイヤー'}が所有しています`);
+    else if (state.turnStage !== 'arrived')
+      availability = unavailable('この駅に到着した手番で購入できます');
+    else if (outlook === 'short')
+      availability = unavailable(`現金が${shortfall.toLocaleString()}G足りません`);
+    else availability = AVAILABLE;
+    return [{ propertyId, outlook, shortfall, availability }];
+  });
+  return { stationId: station.id, properties };
+}
+
+/** ショップの品1つを今買えるか */
+export interface ShopOfferAction {
+  offer: ShopOffer;
+  definition: ItemDefinition;
+  /** 現金の不足額(足りていれば 0) */
+  shortfall: number;
+  /** 購入(buyShopItem)を今送れるか。できないときは理由 */
+  availability: ActionAvailability;
+}
+
+export interface ShopActions {
+  stationId: StationId;
+  /** 所持上限に達していて、どの品も買えない */
+  inventoryFull: boolean;
+  /** 品揃えの購入可否(品揃えの順。定義の見つからない品は除く) */
+  offers: ShopOfferAction[];
+}
+
+/**
+ * 現在手番のプレイヤーがショップマスにいるとき、品ごとに今買えるかと買えない理由(ショップにいなければ null)。
+ * 判定は game.ts の buyShopItem move(ゲーム終了・到着後・ショップマスか)と items.ts の buyShopItem に合わせてある。
+ */
+export function getShopActions(
+  state: GameState,
+  itemDefinitions: ItemDefinition[],
+  shopOffers: ShopOffer[],
+): ShopActions | null {
+  const playerId = state.currentPlayerId;
+  const player = findPlayer(state, playerId);
+  const station = player ? findStation(state, player.currentStationId) : undefined;
+  if (!player || station?.stationType !== 'shop') return null;
+  const blocked = blockedReason(state, playerId);
+  const full = isInventoryFull(player);
+
+  const offers = shopOffers.flatMap((offer): ShopOfferAction[] => {
+    const definition = itemDefinitions.find((d) => d.id === offer.itemId);
+    if (!definition) return [];
+    const shortfall = Math.max(0, offer.price - player.cash);
+    let availability: ActionAvailability;
+    if (blocked) availability = unavailable(blocked);
+    else if (state.turnStage !== 'arrived')
+      availability = unavailable('ショップに到着した手番で購入できます');
+    else if (full) availability = unavailable(`所持上限(${MAX_INVENTORY_SIZE}個)に達しています`);
+    else if (shortfall > 0)
+      availability = unavailable(`現金が${shortfall.toLocaleString()}G足りません`);
+    else availability = AVAILABLE;
+    return [{ offer, definition, shortfall, availability }];
+  });
+  return { stationId: station.id, inventoryFull: full, offers };
+}
+
+/** 未解決のトレードの提案と、受諾・拒否ができるか */
+export interface PendingTradeActions {
+  offer: TradeOffer;
+  /** この提案が有効な残りの手番数(今の手番を含む。0 にはならない) */
+  turnsLeft: number;
+  accept: ActionAvailability;
+  reject: ActionAvailability;
+}
+
+export interface TradeActions {
+  /** 現在手番のプレイヤーが新しい提案を作れるか(中身の検査は checkTradeProposal) */
+  propose: ActionAvailability;
+  /** 未解決の提案(なければ null) */
+  pending: PendingTradeActions | null;
+}
+
+/** 受諾できない理由を画面向けの言葉にする(validateTradeAcceptance の理由に対応) */
+const ACCEPT_REASONS: Record<string, string> = {
+  提案者の現金が不足している: '提案した側の現金が、提示額に足りなくなっています',
+  受諾側の現金が不足している: '受け取る側の現金が、要求額に足りません',
+  提示物件の所有状況が変わっている: '提示された物件の持ち主が変わっています',
+  要求物件の所有状況が変わっている: '求められた物件の持ち主が変わっています',
+};
+
+/**
+ * トレードの提案・受諾・拒否ができるか。判定は game.ts のトレードの move(ゲーム終了)と
+ * trade.ts の validateTradeOffer / validateTradeAcceptance / rejectTradeOffer に合わせてある。
+ * ローカルの1画面共有プレイのため、受諾・拒否は手番に関わらず同じ画面から行う(README の既知の制約)。
+ */
+export function getTradeActions(state: GameState): TradeActions {
+  const blocked = blockedReason(state, state.currentPlayerId);
+  const offer =
+    state.pendingTradeOffer && state.pendingTradeOffer.status === 'pending'
+      ? state.pendingTradeOffer
+      : null;
+
+  let propose: ActionAvailability;
+  if (blocked) propose = unavailable(blocked);
+  else if (offer)
+    propose = unavailable('未解決の提案があります。受諾か拒否で決まると、新しく提案できます');
+  else propose = AVAILABLE;
+
+  if (!offer) return { propose, pending: null };
+  const acceptInvalid = state.gameOver
+    ? 'ゲームは終了しました'
+    : validateTradeAcceptance(state, offer.id);
+  return {
+    propose,
+    pending: {
+      offer,
+      turnsLeft: Math.max(1, offer.expiresOnTurn - state.turnNumber + 1),
+      accept:
+        acceptInvalid === null
+          ? AVAILABLE
+          : unavailable(ACCEPT_REASONS[acceptInvalid] ?? acceptInvalid),
+      reject: state.gameOver ? unavailable('ゲームは終了しました') : AVAILABLE,
+    },
+  };
+}
+
+/** 提案の中身を検査して画面向けの理由を返す(validateTradeOffer の理由に対応) */
+const PROPOSAL_REASONS: Record<string, string> = {
+  現金額は0以上の整数でなければならない: '金額は0以上の整数で入力してください',
+  空のオファーは作成できない: '買い取りたい物件か金額を選んでください',
+  提示額が所持金を超えている: '提示額が所持金を超えています',
+  要求した物件の中に相手が所有していないものがある: 'その物件は相手の持ち物ではなくなっています',
+  提示した物件の中に自分が所有していないものがある: '自分の持ち物ではない物件が含まれています',
+};
+
+/**
+ * 現在手番のプレイヤーからの提案(fromPlayerId は現在手番のプレイヤー)を今送れるか。
+ * 送れないときは、提案そのものができない理由(getTradeActions の propose)か、中身の問題を返す。
+ */
+export function checkTradeProposal(
+  state: GameState,
+  input: Omit<TradeOfferInput, 'fromPlayerId'>,
+): ActionAvailability {
+  const { propose } = getTradeActions(state);
+  if (!propose.available) return propose;
+  const invalid = validateTradeOffer(state, { ...input, fromPlayerId: state.currentPlayerId });
+  return invalid === null ? AVAILABLE : unavailable(PROPOSAL_REASONS[invalid] ?? invalid);
 }

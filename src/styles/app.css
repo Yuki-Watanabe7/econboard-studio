@@ -203,6 +203,11 @@ button:disabled {
   font-size: 0.72rem;
 }
 
+.chip-count--muted {
+  background: var(--ink-600);
+  color: var(--text);
+}
+
 .button-dev {
   background: repeating-linear-gradient(-45deg, #3b3010 0 8px, #2b2309 8px 16px);
   border: 1px dashed var(--gold);
@@ -1235,6 +1240,17 @@ input {
   stroke-width: 1.6;
 }
 
+/* 「資産」パネルで見ているプレイヤーが物件を持つ駅(全部なら実線、一部なら破線) */
+.station-owner-ring {
+  fill: none;
+  stroke-width: 3.4;
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95));
+}
+
+.station-owner-ring.is-partial {
+  stroke-dasharray: 5 3.5;
+}
+
 .legend-pips .station-pip {
   stroke-width: 1.3;
 }
@@ -2099,7 +2115,17 @@ input {
   font-weight: 400;
 }
 
-/* 物件 */
+/* 物件(今いる駅の物件の購入カード) */
+.property-summary {
+  margin: -2px 0 10px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.property-summary strong {
+  color: var(--gold-strong);
+}
+
 .property-list,
 .item-list {
   display: flex;
@@ -2114,16 +2140,33 @@ input {
 .item-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 10px 12px 12px;
   border: 1px solid var(--ink-line);
   border-left: 4px solid var(--ink-600);
   border-radius: var(--radius);
   background: var(--ink-800);
 }
 
-.property-card--owned {
+/* 今買える物件は金で縁取り、持ち主のいる物件は持ち主の色の帯にする(色だけでなく札の文字でも示す) */
+.property-card--buyable {
+  border-color: rgba(240, 185, 74, 0.55);
+  border-left-color: var(--gold);
+  background: linear-gradient(180deg, rgba(240, 185, 74, 0.09), transparent 55%), var(--ink-800);
+}
+
+.property-card--short {
+  border-left-color: color-mix(in srgb, var(--negative) 65%, var(--ink-600));
+}
+
+.property-card--ownedBySelf,
+.property-card--ownedByOther {
+  border-left-color: var(--owner-color, var(--ink-600));
   background: var(--ink-850);
+}
+
+.property-card--ownedBySelf {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--owner-color, var(--gold)) 40%, transparent);
 }
 
 .property-main,
@@ -2141,6 +2184,7 @@ input {
 
 .property-title {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
@@ -2177,21 +2221,91 @@ input {
   color: color-mix(in srgb, var(--chip-color, var(--text)) 45%, #ffffff);
 }
 
-.property-figures {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+/* 物件の状態の札: 購入できます(金)/未所有/資金不足(赤)/所有中・所有済み(持ち主の色) */
+.property-status {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 9px;
+  border: 1px solid var(--ink-600);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
+.property-status--buyable {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.property-status--short {
+  border-color: color-mix(in srgb, var(--negative) 70%, transparent);
+  color: var(--negative);
+}
+
+.property-status--ownedBySelf,
+.property-status--ownedByOther {
+  border-color: var(--owner-color, var(--ink-600));
+  color: color-mix(in srgb, var(--owner-color, var(--text)) 50%, #ffffff);
+}
+
+.property-status--ownedBySelf {
+  background: color-mix(in srgb, var(--owner-color, var(--gold)) 24%, transparent);
+  animation: property-stamp 0.4s ease-out both;
+}
+
+@keyframes property-stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.5) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 金額の表(価格・年間収益・評価額) */
+.property-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 6px 10px;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-900);
+}
+
+.property-figures dt,
 .figure-label {
   display: block;
   color: var(--text-faint);
   font-size: 0.7rem;
 }
 
-.figure-value {
+.property-figures dd {
+  margin: 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.property-figures dd .figure-note {
+  display: block;
+  margin-left: 0;
+}
+
+.property-figures .is-up {
+  color: var(--positive);
+}
+
+.property-figures .is-down {
+  color: var(--negative);
 }
 
 .figure-note {
@@ -2199,6 +2313,49 @@ input {
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 400;
+}
+
+/* 経済イベントの影響(イベント名・効果・期限) */
+.modifier-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modifier-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  padding: 1px 8px;
+  border: 1px solid rgba(240, 185, 74, 0.35);
+  border-radius: 999px;
+  background: rgba(240, 185, 74, 0.1);
+  color: var(--gold-strong);
+  font-size: 0.72rem;
+}
+
+.modifier-tag-name {
+  font-weight: 700;
+}
+
+.modifier-effect {
+  font-weight: 700;
+}
+
+.modifier-effect.is-up {
+  color: var(--positive);
+}
+
+.modifier-effect.is-down {
+  color: var(--negative);
+}
+
+.modifier-tag-until {
+  color: var(--text-muted);
 }
 
 .property-levels {
@@ -2239,9 +2396,94 @@ input {
 
 .property-action {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 
+.property-after {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 押せない操作の理由(ボタンの横・下に文字で出す) */
+.action-reason {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.action-reason .icon {
+  margin-top: 2px;
+  color: var(--gold);
+}
+
+.owner-link {
+  gap: 2px;
+  padding: 2px 8px 2px 4px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.owner-link:hover:not(:disabled) {
+  background: var(--ink-700);
+}
+
+.owner-link--small {
+  padding: 0 4px;
+}
+
+/* 金額の言葉の説明(折りたたみ) */
+.money-glossary {
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.money-glossary summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.money-glossary dl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-900);
+}
+
+.money-glossary dt {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.money-glossary dd {
+  margin: 0;
+}
+
+/* 所有者の色の玉(盤面の所有状況の玉と同じ。未所有は白抜き) */
+.owner-pip {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--map-ink);
+  border-radius: 50%;
+  background: #fffdf7;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+/* アイテム */
 .item-card {
   flex-direction: row;
   align-items: flex-start;
@@ -2254,10 +2496,6 @@ input {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-}
-
-.item-body > button {
-  align-self: flex-end;
 }
 
 .item-card--usable {
@@ -2274,14 +2512,62 @@ input {
   font-weight: 800;
 }
 
-.item-timing {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: 0.74rem;
+.item-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
 }
 
-.item-card--usable .item-timing {
-  color: var(--gold-strong);
+.item-action .action-reason {
+  margin-right: auto;
+}
+
+.item-slot-empty {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border: 1px dashed var(--ink-600);
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+
+/* 使えるタイミング(手番の流れの順)。使えるタイミングを塗り、今の手番のタイミングに印を付ける */
+.timing-chips {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 3px;
+}
+
+.timing-chip {
+  padding: 0 7px;
+  border: 1px solid var(--ink-600);
+  border-radius: 999px;
+  color: var(--text-faint);
+  font-size: 0.68rem;
+  line-height: 1.6;
+}
+
+.timing-chip.is-usable {
+  border-color: rgba(181, 155, 255, 0.7);
+  background: rgba(124, 92, 219, 0.28);
+  color: #ddd2ff;
+}
+
+.timing-chip.is-now {
+  border-style: dashed;
+  border-color: var(--text-muted);
+  color: var(--text-muted);
+}
+
+.timing-chip.is-usable.is-now {
+  border-style: solid;
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-weight: 800;
 }
 
 /* 移動先パネルの出目と振り直し */
@@ -2324,12 +2610,6 @@ input {
   font-weight: 700;
 }
 
-.trade-parties {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .price-trend {
   font-size: 0.75rem;
   font-weight: 700;
@@ -2343,28 +2623,613 @@ input {
   color: var(--negative);
 }
 
-.shop-price {
-  color: var(--gold);
-  font-weight: 700;
-  white-space: nowrap;
+.price-trend--tag {
+  padding: 0 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.7rem;
 }
 
-/* トレード */
-.trade-form {
+/* ショップ */
+.shop-capacity {
+  margin: -2px 0 10px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.shop-capacity.is-full {
+  color: var(--negative);
+}
+
+.shop-shelf {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.trade-form label {
+.shop-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius);
+  background: var(--ink-800);
+}
+
+.shop-item--buyable {
+  border-color: rgba(214, 69, 127, 0.6);
+  background: linear-gradient(180deg, rgba(214, 69, 127, 0.1), transparent 70%), var(--ink-800);
+}
+
+.shop-item-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shop-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 値札(穴の空いたタグ) */
+.price-tag {
+  position: relative;
+  flex: none;
+  padding: 1px 10px 1px 15px;
+  border-radius: 4px 999px 999px 4px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.price-tag::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-800);
+  transform: translateY(-50%);
+}
+
+.shop-item-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* 資産(順位と保有物件) */
+.standings {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.standing {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'rank piece name worth'
+    'bar bar bar bar'
+    'detail detail detail detail';
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-color: var(--ink-line);
+  border-left: 4px solid var(--player-color);
+  background: var(--ink-800);
+  font-weight: 600;
+  text-align: left;
+}
+
+.standing.is-selected {
+  background: var(--ink-700);
+  box-shadow: 0 0 0 1px var(--player-color);
+}
+
+.standing.is-bankrupt {
+  opacity: 0.6;
+}
+
+.standing-rank {
+  grid-area: rank;
+  min-width: 36px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-900);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.standing-rank.is-top {
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-weight: 800;
+}
+
+.standing .piece-icon {
+  grid-area: piece;
+}
+
+.standing-name {
+  display: flex;
+  grid-area: name;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.standing-worth {
+  grid-area: worth;
+  color: var(--gold-strong);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.standing-bar {
+  display: flex;
+  grid-area: bar;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ink-900);
+}
+
+.standing-bar-cash {
+  background: var(--gold);
+}
+
+.standing-bar-property {
+  background: #7fb0ff;
+}
+
+.standing-detail {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: detail;
+  gap: 0 8px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.standing-gap {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.standings-legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 0;
+  color: var(--text-faint);
+  font-size: 0.7rem;
+}
+
+.standings-legend span {
+  display: inline-block;
+  width: 12px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.standings-legend span + span {
+  margin-left: 8px;
+}
+
+.holdings-totals {
+  display: grid;
+  grid-template-columns: 0.6fr 1fr 1fr;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-900);
+}
+
+.holdings-totals dt {
+  color: var(--text-faint);
+  font-size: 0.7rem;
+}
+
+.holdings-totals dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.holdings-totals .is-income {
+  color: var(--positive);
+}
+
+.holding-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.holding {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-line);
+  border-left: 3px solid var(--player-color);
+  border-radius: var(--radius);
+  background: var(--ink-800);
+}
+
+.holding-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: 4px;
+  min-width: 0;
+}
+
+.holding-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.holding-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.holding-station {
+  flex: none;
+  gap: 3px;
+  padding: 0 8px;
+  border-color: var(--ink-600);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.holding-station:hover:not(:disabled) {
+  border-color: var(--gold);
+  color: var(--text);
+}
+
+.holding-figures {
+  display: flex;
+  gap: 14px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.holding-figures .figure-label {
+  display: inline;
+  margin-right: 4px;
+}
+
+.holding-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.holding-tags:empty {
+  display: none;
+}
+
+/* 盤面の駅情報の物件一覧(盤面の玉と同じ順・同じ色) */
+.station-props {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.14);
+}
+
+.station-props-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: 0.76rem;
+}
+
+.station-props-summary .figure-label {
+  display: inline;
+}
+
+/* 行をまたいで列をそろえる(価格・所有者の位置を物件どうしで比べやすくする) */
+.station-props-list {
+  display: grid;
+  grid-template-columns: 10px 15px minmax(0, 1fr) auto auto;
+  gap: 3px 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.station-props-list li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.station-props-icon {
+  color: var(--text-muted);
+}
+
+.station-props-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.station-props-figures {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.station-props-owner .player-tag {
+  font-size: 0.76rem;
+}
+
+/* トレード: 提案の作成 */
+.trade-intro {
+  margin: -2px 0 10px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.trade-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 6px;
   font-size: 0.85rem;
 }
 
-.trade-offer p {
+.trade-step span {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.trade-owner + .trade-owner {
+  margin-top: 8px;
+}
+
+.trade-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trade-target {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-color: var(--ink-line);
+  background: var(--ink-800);
+  text-align: left;
+}
+
+.trade-target.is-selected {
+  border-color: var(--gold);
+  background: rgba(240, 185, 74, 0.12);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+.trade-target-name,
+.trade-target-figures {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trade-target-figures {
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.trade-target .figure-note {
+  margin-left: 0;
+}
+
+.trade-amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trade-amount .button-small {
+  padding: 6px 8px;
+}
+
+.trade-amount-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.trade-amount-input input {
+  width: 120px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.trade-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.button-chip.is-selected {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.trade-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--ink-900);
+}
+
+.trade-summary p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+/* トレード: 届いた提案 */
+.trade-parties {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+/* 渡すもの同士を上下に並べ、間に入れ替わりの印を置く(パネルの幅で物件名を折り返させない) */
+.trade-sides {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trade-side {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-line);
+  border-top: 3px solid var(--player-color, var(--ink-600));
+  border-radius: var(--radius);
+  background: var(--ink-800);
+}
+
+.trade-side h4 {
   margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.trade-swap {
+  align-self: center;
+  color: var(--gold);
+  transform: rotate(90deg);
+}
+
+.trade-goods {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trade-good {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+.trade-good--cash {
+  align-items: center;
+  color: var(--gold-strong);
+}
+
+.trade-good--cash strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trade-good-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.trade-good-name .figure-note {
+  margin-left: 0;
+}
+
+.trade-compare {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.trade-compare strong {
+  color: var(--text);
+}
+
+.trade-decide {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(240, 185, 74, 0.35);
+  border-radius: var(--radius);
+  background: var(--ink-900);
+}
+
+.trade-decide p {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+}
+
+.trade-decide .action-reason {
+  margin-top: 8px;
 }
 
 /* ログ */
@@ -2489,6 +3354,41 @@ input {
   white-space: nowrap;
 }
 
+/* カード全体を押すと「資産」パネルでそのプレイヤーの保有物件を開く(名前のボタンの ::after を広げる) */
+.player-card {
+  position: relative;
+}
+
+.player-card-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+
+.player-card-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.player-card-open:hover::after {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.player-card-open:focus-visible {
+  outline: none;
+}
+
+.player-card-open:focus-visible::after {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
 .player-card-piece {
   margin: -6px 0 -2px;
 }
@@ -2518,6 +3418,12 @@ input {
   color: var(--text-muted);
 }
 
+.rank-badge--top {
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-weight: 800;
+}
+
 .bankrupt-badge {
   border: 1px solid var(--negative);
   color: var(--negative);
@@ -2545,7 +3451,7 @@ input {
 
 .player-card-stats {
   display: grid;
-  grid-template-columns: 1.15fr 1.25fr 0.6fr;
+  grid-template-columns: 1.25fr 1.15fr 0.6fr;
   gap: 4px;
   margin: 2px 0 0;
 }
@@ -2821,6 +3727,13 @@ input {
   background: transparent;
   border-color: var(--ink-600);
   color: var(--text-muted);
+}
+
+/* 届いている取引の提案(受ける側が決めるまで残る) */
+.button-chip--alert {
+  background: rgba(127, 176, 255, 0.14);
+  border-color: rgba(127, 176, 255, 0.65);
+  color: #d6e6ff;
 }
 
 /* 段階が替わった直後の、主な操作を受け付けない短い間(turn/motion.ts の INPUT_LOCK_MS と同じ長さ)。下辺の帯が満ちたら押せる */
@@ -3734,7 +4647,8 @@ input {
 .game-screen[data-motion='off'] .map-highlight-rays,
 .game-screen[data-motion='off'] .map-piece--celebrate .map-piece-body,
 .game-screen[data-motion='off'] .destination-chip--new strong,
-.game-screen[data-motion='off'] .balance-delta {
+.game-screen[data-motion='off'] .balance-delta,
+.game-screen[data-motion='off'] .property-status--ownedBySelf {
   animation: none;
 }
 
@@ -4063,7 +4977,8 @@ input {
   .map-highlight-pulse,
   .map-piece--celebrate .map-piece-body,
   .destination-chip--new strong,
-  .balance-delta {
+  .balance-delta,
+  .property-status--ownedBySelf {
     animation: none;
   }
 

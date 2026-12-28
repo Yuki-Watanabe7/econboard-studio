@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { GameMap, StationId } from '../game/types';
 import { STATION_TYPE_STYLES } from './constants';
 import { Icon } from './Icon';
@@ -16,11 +17,13 @@ interface StationInfoCardProps {
   /** 移動先を選んでいる最中なら、候補かどうかを示す */
   candidate?: boolean;
   onClose: () => void;
+  /** 路線の下に添える内容(ゲーム画面では、この駅の物件と所有者の一覧) */
+  children?: ReactNode;
 }
 
 /**
- * 盤面左下の駅情報: 種別・地域・物件数、通る路線、統合マスを構成する実在駅と駅番号。
- * 物件の価格・収益などの詳しい比較は「移動先」パネルが受け持つ。
+ * 盤面左下の駅情報: 種別・地域・物件数、通る路線、物件と所有者(children)、統合マスを構成する実在駅と駅番号。
+ * 移動先の候補どうしの比較は「移動先」パネル、購入は「物件」パネルが受け持つ。
  */
 export function StationInfoCard({
   map,
@@ -30,6 +33,7 @@ export function StationInfoCard({
   isDestination,
   candidate,
   onClose,
+  children,
 }: StationInfoCardProps) {
   const station = map.stations.find((s) => s.id === stationId);
   if (!station) return null;
@@ -84,6 +88,7 @@ export function StationInfoCard({
           ))}
         </div>
       )}
+      {children}
       {members.length > 1 && <div className="station-info-caption">この駅マスにまとめた駅</div>}
       {members.length > 0 && (
         <ul className="station-info-sites">

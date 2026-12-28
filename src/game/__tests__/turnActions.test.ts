@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { Client } from 'boardgame.io/client';
+import { INVALID_MOVE } from 'boardgame.io/core';
 import { EconBoardGame } from '../game';
 import type { InitialStateOptions } from '../initialState';
-import { sampleItems } from '../data/items';
+import { sampleItems, shopOffers } from '../data/items';
 import { createInitialState } from '../initialState';
 import { declareBankruptcy } from '../rules/bankruptcy';
+import { updatePlayer } from '../rules/helpers';
 import { applyDiceRoll } from '../rules/movement';
 import { finalizeGame } from '../rules/settlement';
-import { describeUsableTimings, getTurnActions, type TurnActions } from '../rules/turnActions';
+import {
+  checkTradeProposal,
+  describeUsableTimings,
+  getPropertyActions,
+  getShopActions,
+  getTradeActions,
+  getTurnActions,
+  type TurnActions,
+} from '../rules/turnActions';
 import type { GameState } from '../types';
+import { giveProperty } from './testUtils';
 
 const ALL_ITEMS = ['grant-cash-small', 'double-dice', 'reroll-dice'];
 
@@ -242,5 +253,222 @@ describe('連打・重複操作と再プレイ', () => {
     // 6手番の各1回 + 初期配布の振り直し2回(途中のアイテムマスで入手した分はさらに増える)
     expect(first.diceRollCount).toBeGreaterThanOrEqual(8);
     expect(play()).toEqual(first);
+  });
+});
+
+/**
+ * move を boardgame.io の Client を通さずに直接呼ぶ(任意の状態で受け付けられるかを確かめるため)。
+ * 受け付けられなければ INVALID_MOVE を返す。
+ */
+function runMove(name: string, G: GameState, ...args: unknown[]): GameState | typeof INVALID_MOVE {
+  const move = EconBoardGame.moves![name] as (context: unknown, ...a: unknown[]) => unknown;
+  return move(
+    {
+      G,
+      ctx: { playOrderPos: 0, numPlayers: G.players.length, currentPlayer: G.currentPlayerId },
+      random: { Number: () => 0.5 },
+      events: { endTurn: () => {} },
+    },
+    ...args,
+  ) as GameState | typeof INVALID_MOVE;
+}
+
+const BAKERY = 'prop-central-bakery'; // 1200G
+const DEPARTMENT = 'prop-central-department'; // 4000G
+const HOTEL = 'prop-central-hotel'; // 6000G
+
+function withCash(G: GameState, playerId: string, cash: number): GameState {
+  return updatePlayer(G, playerId, (p) => ({ ...p, cash }));
+}
+
+describe('物件の購入の判定(getPropertyActions)', () => {
+  it('到着する前は、どの物件も「到着した手番で購入できます」として買えない', () => {
+    const G = createInitialState(2, { startingItemIds: [] });
+    const actions = getPropertyActions(G);
+    expect(actions.stationId).toBe('central');
+    expect(actions.properties.map((p) => p.propertyId)).toEqual([BAKERY, DEPARTMENT, HOTEL]);
+    for (const p of actions.properties) {
+      expect(p.outlook).toBe('affordable');
+      expect(p.availability).toEqual({
+        available: false,
+        reason: 'この駅に到着した手番で購入できます',
+      });
+    }
+  });
+
+  it('到着後: 買える・資金不足(不足額)・自分が所有・他人が所有を区別し、理由を示す', () => {
+    let G: GameState = { ...createInitialState(2, { startingItemIds: [] }), turnStage: 'arrived' };
+    G = giveProperty(G, '1', HOTEL);
+    G = withCash(G, '0', 3000);
+    const [bakery, department, hotel] = getPropertyActions(G).properties;
+    expect(bakery).toMatchObject({ outlook: 'affordable', availability: { available: true } });
+    expect(department).toMatchObject({
+      outlook: 'short',
+      shortfall: 1000,
+      availability: { available: false, reason: '現金が1,000G足りません' },
+    });
+    expect(hotel).toMatchObject({
+      outlook: 'ownedByOther',
+      availability: { available: false, reason: 'プレイヤー2が所有しています' },
+    });
+
+    const bought = getPropertyActions(giveProperty(G, '0', BAKERY)).properties[0];
+    expect(bought).toMatchObject({
+      outlook: 'ownedBySelf',
+      availability: { available: false, reason: 'すでに所有しています' },
+    });
+  });
+
+  it('判定は実際の buyProperty の受け付けと一致する(手番の段階・所有者・現金・ゲーム終了・破産)', () => {
+    const base: GameState = createInitialState(3, { startingItemIds: [] });
+    const bankrupt = declareBankruptcy({ ...base, turnStage: 'arrived' }, '0');
+    if (!bankrupt.ok) throw new Error(bankrupt.reason);
+    const states: GameState[] = [
+      base,
+      { ...base, turnStage: 'arrived' },
+      withCash(giveProperty({ ...base, turnStage: 'arrived' }, '1', HOTEL), '0', 3000),
+      giveProperty({ ...base, turnStage: 'arrived' }, '0', BAKERY),
+      finalizeGame({ ...base, turnStage: 'arrived' }),
+      bankrupt.state,
+    ];
+    for (const G of states) {
+      for (const p of getPropertyActions(G).properties) {
+        const result = runMove('buyProperty', G, p.propertyId);
+        expect(result !== INVALID_MOVE, `${p.propertyId}: ${JSON.stringify(p.availability)}`).toBe(
+          p.availability.available,
+        );
+      }
+    }
+  });
+});
+
+describe('ショップの判定(getShopActions)', () => {
+  const atShop = (G: GameState): GameState =>
+    updatePlayer(G, '0', (p) => ({ ...p, currentStationId: 'mountain-gate' }));
+
+  it('ショップマスにいなければ null', () => {
+    expect(getShopActions(createInitialState(2), sampleItems, shopOffers)).toBeNull();
+  });
+
+  it('到着後: 品ごとに買える・現金が足りない(不足額)を示し、所持上限ではすべて買えない', () => {
+    const G = withCash(
+      atShop({ ...createInitialState(2, { startingItemIds: [] }), turnStage: 'arrived' }),
+      '0',
+      600,
+    );
+    const shop = getShopActions(G, sampleItems, shopOffers)!;
+    expect(shop.stationId).toBe('mountain-gate');
+    expect(shop.inventoryFull).toBe(false);
+    const byId = new Map(shop.offers.map((o) => [o.offer.itemId, o]));
+    expect(byId.get('double-dice')!.availability).toEqual({ available: true });
+    expect(byId.get('grant-cash-small')).toMatchObject({
+      shortfall: 100,
+      availability: { available: false, reason: '現金が100G足りません' },
+    });
+
+    const full = atShop({
+      ...createInitialState(2, { startingItemIds: ['double-dice', 'double-dice', 'reroll-dice'] }),
+      turnStage: 'arrived',
+    });
+    const fullShop = getShopActions(full, sampleItems, shopOffers)!;
+    expect(fullShop.inventoryFull).toBe(true);
+    for (const o of fullShop.offers) {
+      expect(o.availability).toEqual({
+        available: false,
+        reason: '所持上限(3個)に達しています',
+      });
+    }
+  });
+
+  it('判定は実際の buyShopItem の受け付けと一致する', () => {
+    const base = atShop(createInitialState(2, { startingItemIds: [] }));
+    const states: GameState[] = [
+      base,
+      { ...base, turnStage: 'arrived' },
+      withCash({ ...base, turnStage: 'arrived' }, '0', 450),
+      atShop({
+        ...createInitialState(2, {
+          startingItemIds: ['double-dice', 'double-dice', 'reroll-dice'],
+        }),
+        turnStage: 'arrived',
+      }),
+      finalizeGame({ ...base, turnStage: 'arrived' }),
+    ];
+    for (const G of states) {
+      for (const o of getShopActions(G, sampleItems, shopOffers)!.offers) {
+        const result = runMove('buyShopItem', G, o.offer.itemId);
+        expect(
+          result !== INVALID_MOVE,
+          `${o.offer.itemId}: ${JSON.stringify(o.availability)}`,
+        ).toBe(o.availability.available);
+      }
+    }
+  });
+});
+
+describe('トレードの判定(getTradeActions / checkTradeProposal)', () => {
+  const buyOut = (offeredCash: number) => ({
+    toPlayerId: '1',
+    offeredCash,
+    requestedCash: 0,
+    offeredPropertyIds: [],
+    requestedPropertyIds: [HOTEL],
+  });
+  const withHotel = () => giveProperty(createInitialState(2, { startingItemIds: [] }), '1', HOTEL);
+
+  it('提案の中身を送る前に検査し、所持金を超える額・端数・空の提案は理由を示す', () => {
+    const G = withHotel();
+    expect(getTradeActions(G)).toEqual({ propose: { available: true }, pending: null });
+    expect(checkTradeProposal(G, buyOut(7000))).toEqual({ available: true });
+    expect(checkTradeProposal(G, buyOut(20000))).toEqual({
+      available: false,
+      reason: '提示額が所持金を超えています',
+    });
+    expect(checkTradeProposal(G, buyOut(100.5))).toEqual({
+      available: false,
+      reason: '金額は0以上の整数で入力してください',
+    });
+    expect(checkTradeProposal(G, { ...buyOut(0), requestedPropertyIds: [] })).toEqual({
+      available: false,
+      reason: '買い取りたい物件か金額を選んでください',
+    });
+    for (const input of [buyOut(7000), buyOut(20000), buyOut(100.5)]) {
+      const result = runMove('createTradeOffer', G, input);
+      expect(result !== INVALID_MOVE).toBe(checkTradeProposal(G, input).available);
+    }
+  });
+
+  it('未解決の提案があれば新しく提案できず、受諾・拒否と残りの手番数を示す', () => {
+    const proposed = runMove('createTradeOffer', withHotel(), buyOut(7000));
+    if (proposed === INVALID_MOVE) throw new Error('提案できない');
+    const trade = getTradeActions(proposed);
+    expect(trade.propose.available).toBe(false);
+    expect(trade.pending).toMatchObject({
+      offer: { fromPlayerId: '0', toPlayerId: '1', offeredCash: 7000 },
+      // 2人プレイで手番1に提案 → 手番1〜3の間有効
+      turnsLeft: 3,
+      accept: { available: true },
+      reject: { available: true },
+    });
+    expect(runMove('acceptTradeOffer', proposed, trade.pending!.offer.id)).not.toBe(INVALID_MOVE);
+  });
+
+  it('提案の後に所持金や持ち主が変わって受諾できなくなったら、その理由を示し、受諾は受け付けられない', () => {
+    const proposed = runMove('createTradeOffer', withHotel(), buyOut(7000));
+    if (proposed === INVALID_MOVE) throw new Error('提案できない');
+    const poorer = withCash(proposed, '0', 5000);
+    const trade = getTradeActions(poorer);
+    expect(trade.pending!.accept).toEqual({
+      available: false,
+      reason: '提案した側の現金が、提示額に足りなくなっています',
+    });
+    expect(trade.pending!.reject).toEqual({ available: true });
+    expect(runMove('acceptTradeOffer', poorer, trade.pending!.offer.id)).toBe(INVALID_MOVE);
+    expect(runMove('rejectTradeOffer', poorer, trade.pending!.offer.id)).not.toBe(INVALID_MOVE);
+  });
+
+  it('ゲーム終了後は提案も受諾もできない', () => {
+    const over = getTradeActions(finalizeGame(withHotel()));
+    expect(over.propose).toEqual({ available: false, reason: 'ゲームは終了しました' });
   });
 });

@@ -10,13 +10,14 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react';
 import type { ScenarioGeography } from '../game/schema';
 import type { GameMap, Player, PlayerId, Property, Station, StationId } from '../game/types';
 import { playerColor } from './constants';
 import { Icon } from './Icon';
 import { placeLabels, type Box, type LabelRequest } from './map/labels';
-import { describeStation, dominantCategory, markerRadius } from './map/markers';
+import { describeStation, dominantCategory, markerRadius, summarizeOwnership } from './map/markers';
 import { layoutPieces } from './map/pieces';
 import { buildRouteModel, type RouteModel } from './map/routeModel';
 import { buildSearchIndex } from './map/search';
@@ -94,6 +95,12 @@ interface MapStageProps {
   onHoverStation?: (stationId: StationId | null) => void;
   /** 結果の帯が見せている目的地の行に合わせて強調する駅(到着した目的地・次の目的地)と駒 */
   highlights?: FeedHighlight[];
+  /** 保有物件を見ているプレイヤー。その人が物件を持つ駅をプレイヤー色の輪で囲む(移動先を選んでいる間は出さない) */
+  ownerHighlightId?: PlayerId | null;
+  /** 所有状況の説明に使うプレイヤー名(破産者を含む全員)。省略時は players の名前 */
+  playerNames?: Map<PlayerId, string>;
+  /** 駅情報に添える内容(この駅の物件と所有者など) */
+  renderStationDetails?: (stationId: StationId) => ReactNode;
 }
 
 /** 盤面で見せる移動の演出(turn/hooks.ts の ActiveTravel のうち盤面が使うもの) */
@@ -153,6 +160,9 @@ export function MapStage({
   travel = null,
   onHoverStation,
   highlights = [],
+  ownerHighlightId = null,
+  playerNames,
+  renderStationDetails,
 }: MapStageProps) {
   const idPrefix = 'map' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const appearance = getScenarioAppearance(scenarioId);
@@ -169,9 +179,14 @@ export function MapStage({
     () => new Map(map.stations.map((s) => [s.id, s.position])),
     [map],
   );
-  // 駅ごとの物件の業種(絵柄)と所有者。物件の順は駅データの propertyIds に合わせる
+  // 駅ごとの物件の業種(絵柄)と所有者・所有状況の説明。物件の順は駅データの propertyIds に合わせる
+  const playerNamesFallback = useMemo(() => new Map(players.map((p) => [p.id, p.name])), [players]);
+  const names = playerNames ?? playerNamesFallback;
   const stationArt = useMemo(() => {
-    const result = new Map<StationId, { category?: string; owners: (PlayerId | null)[] }>();
+    const result = new Map<
+      StationId,
+      { category?: string; owners: (PlayerId | null)[]; ownership: string }
+    >();
     if (!properties) return result;
     const byId = new Map(properties.map((p) => [p.id, p]));
     for (const station of map.stations) {
@@ -179,13 +194,15 @@ export function MapStage({
         .map((id) => byId.get(id))
         .filter((p): p is Property => p !== undefined);
       if (list.length === 0) continue;
+      const owners = list.map((p) => p.ownerPlayerId);
       result.set(station.id, {
         category: dominantCategory(list),
-        owners: list.map((p) => p.ownerPlayerId),
+        owners,
+        ownership: summarizeOwnership(owners, (id) => names.get(id) ?? id),
       });
     }
     return result;
-  }, [map, properties]);
+  }, [map, properties, names]);
 
   const choosing = reachableStationIds.length > 0;
   const reachableKey = reachableStationIds.join(',');
@@ -759,7 +776,12 @@ export function MapStage({
         isDestination={station.id === destinationStationId}
         category={stationArt.get(station.id)?.category}
         owners={stationArt.get(station.id)?.owners}
-        description={describeStation(station, station.id === destinationStationId)}
+        ownerHighlightId={choosing ? null : ownerHighlightId}
+        description={describeStation(
+          station,
+          station.id === destinationStationId,
+          stationArt.get(station.id)?.ownership,
+        )}
         onSelect={selectStation}
         onFocusCandidate={handleCandidateFocus}
         onHover={onHoverStation}
@@ -777,6 +799,7 @@ export function MapStage({
     currentStationId,
     destinationStationId,
     stationArt,
+    ownerHighlightId,
     selectStation,
     handleCandidateFocus,
     onHoverStation,
@@ -974,7 +997,9 @@ export function MapStage({
             isDestination={infoId === destinationStationId}
             candidate={choosing ? candidateSet.has(infoId) : undefined}
             onClose={() => setInfoId(null)}
-          />
+          >
+            {renderStationDetails?.(infoId)}
+          </StationInfoCard>
         </div>
       )}
 

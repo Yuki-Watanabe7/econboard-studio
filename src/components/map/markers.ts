@@ -1,4 +1,4 @@
-import type { Property, Station, StationType } from '../../game/types';
+import type { PlayerId, Property, Station, StationType } from '../../game/types';
 import { STATION_TYPE_STYLES } from '../constants';
 
 /**
@@ -29,14 +29,43 @@ export function markerRadius(station: Pick<Station, 'stationType' | 'propertyIds
   return MARKER_RADIUS[markerKind(station)];
 }
 
-/** 駅の説明(読み上げ・ツールチップ・一覧の補足)。例: 「物件3件・目的地」「経済イベント」 */
+/**
+ * 駅の物件の所有状況を文字で表す(盤面の玉の色だけに頼らないため)。
+ * 例: 「プレイヤー1 2件・プレイヤー3 1件・未所有1件」。所有者はプレイヤー ID の順、未所有は最後。
+ */
+export function summarizeOwnership(
+  owners: (PlayerId | null)[],
+  nameOf: (playerId: PlayerId) => string,
+): string {
+  const counts = new Map<PlayerId, number>();
+  let unowned = 0;
+  for (const owner of owners) {
+    if (owner === null) unowned += 1;
+    else counts.set(owner, (counts.get(owner) ?? 0) + 1);
+  }
+  const parts = [...counts]
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(([id, count]) => `${nameOf(id)} ${count}件`);
+  if (unowned > 0) parts.push(`未所有${unowned}件`);
+  return parts.join('・');
+}
+
+/**
+ * 駅の説明(読み上げ・ツールチップ・一覧の補足)。例: 「物件3件・目的地」「経済イベント」。
+ * ownership(summarizeOwnership の結果)を渡すと物件数に所有状況を添える(例: 「物件3件(プレイヤー1 2件・未所有1件)」)
+ */
 export function describeStation(
   station: Pick<Station, 'stationType' | 'propertyIds'>,
   isDestination: boolean,
+  ownership?: string,
 ): string {
   const parts: string[] = [];
   if (station.stationType !== 'normal') parts.push(STATION_TYPE_STYLES[station.stationType].label);
-  parts.push(station.propertyIds.length > 0 ? `物件${station.propertyIds.length}件` : '物件なし');
+  parts.push(
+    station.propertyIds.length > 0
+      ? `物件${station.propertyIds.length}件${ownership ? `(${ownership})` : ''}`
+      : '物件なし',
+  );
   if (isDestination) parts.push('目的地');
   return parts.join('・');
 }
