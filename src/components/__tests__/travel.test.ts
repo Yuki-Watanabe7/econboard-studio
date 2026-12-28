@@ -302,7 +302,7 @@ describe('移動の演出を始めるきっかけ(ゲームの状態の変化か
         const rolled = client.getState()!.G;
         expect(detectTravel(idle, rolled)).toBeNull();
 
-        // 候補のうち最後の駅へ(折り返し・出発駅に戻る候補も含め、どの候補でも経路を復元できる)
+        // 候補のうち最後の駅へ(出発駅に戻る候補も含め、どの候補でも経路を復元できる)
         const from = rolled.players.find((p) => p.id === rolled.currentPlayerId)!.currentStationId;
         const target = rolled.reachableStationIds.at(-1)!;
         const previewed = findMovePaths(rolled.map, from, rolled.lastDiceRoll!, { stepCost }).get(

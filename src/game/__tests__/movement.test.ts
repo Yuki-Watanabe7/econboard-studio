@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allowsTurnaround,
   applyDiceRoll,
   getReachableStations,
   movePlayer,
@@ -7,7 +8,7 @@ import {
   rollMultipleDice,
 } from '../rules/movement';
 import { sampleMap } from '../sampleData';
-import { lineMap, setupState } from './testUtils';
+import { graphMap, lineMap, setupState, triangleMap } from './testUtils';
 
 describe('rollDice', () => {
   it('乱数が最小のとき 1 を返す', () => {
@@ -80,9 +81,52 @@ describe('getReachableStations', () => {
     expect(getReachableStations(lineMap, 'A', 2)).toEqual(['C']);
   });
 
-  it('行き止まりの駅では折り返しができる', () => {
-    // B → A(行き止まり)→ B と、B → C → D の2通り
-    expect(getReachableStations(lineMap, 'B', 2)).toEqual(['B', 'D']);
+  it('行き止まりでは折り返せない(終点の隣で出目2なら、終点で折り返して出発駅に戻れない)', () => {
+    // B → A(行き止まり)→ B は折り返しなので選べず、B → C → D だけ
+    expect(getReachableStations(lineMap, 'B', 2)).toEqual(['D']);
+  });
+
+  it('行き止まりより先まで出目が余る枝は選べない', () => {
+    // 分岐駅 J から支線 J-X(行き止まり)と本線 J-K1-K2 に分かれる。S から3歩では支線の先に進めない
+    const fork = graphMap(
+      ['S', 'J', 'X', 'K1', 'K2'],
+      [
+        ['S', 'J'],
+        ['J', 'X'],
+        ['J', 'K1'],
+        ['K1', 'K2'],
+      ],
+    );
+    expect(getReachableStations(fork, 'S', 3)).toEqual(['K2']);
+  });
+
+  it('行き止まりにちょうど止まる出目なら、行き止まりに止まれる', () => {
+    expect(getReachableStations(lineMap, 'B', 1)).toEqual(['A', 'C']);
+    expect(getReachableStations(lineMap, 'A', 3)).toEqual(['D']);
+  });
+
+  it('周回路を回って出発駅に戻れる', () => {
+    expect(getReachableStations(triangleMap, 'A', 2)).toEqual(['B', 'C']);
+    expect(getReachableStations(triangleMap, 'A', 3)).toEqual(['A']);
+    expect(getReachableStations(triangleMap, 'A', 6)).toEqual(['A']);
+  });
+
+  it('手番の初めの1歩は、前の手番に来た方向へも進める', () => {
+    // C → D と来て D で止まった次の手番は、来た方向の C へ進める
+    expect(getReachableStations(lineMap, 'D', 1)).toEqual(['C']);
+    expect(getReachableStations(lineMap, 'D', 3)).toEqual(['A']);
+  });
+
+  it('どの経路でも出目ちょうどに進めないときだけ、その移動に限り行き止まりで折り返せる', () => {
+    // C から3歩: C→D(行き止まり)と C→B→A(行き止まり)のどちらも出目が余るので、折り返しを認める
+    expect(allowsTurnaround(lineMap, 'C', 3)).toBe(true);
+    expect(getReachableStations(lineMap, 'C', 3)).toEqual(['B']);
+    expect(allowsTurnaround(lineMap, 'A', 4)).toBe(true);
+    expect(getReachableStations(lineMap, 'A', 4)).toEqual(['C']);
+    // 折り返さずに進める経路が1つでもあれば認めない
+    expect(allowsTurnaround(lineMap, 'B', 2)).toBe(false);
+    expect(allowsTurnaround(triangleMap, 'A', 18)).toBe(false);
+    expect(allowsTurnaround(lineMap, 'C', 0)).toBe(false);
   });
 
   it('0歩なら現在駅を返す', () => {

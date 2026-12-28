@@ -8,39 +8,10 @@ import {
 } from '../rules/movement';
 import { getScenario } from '../scenarios';
 import type { GameMap, StationId } from '../types';
-import { lineMap } from './testUtils';
-
-/** テスト用: 駅 ID と接続だけからマップを作る(座標は経路の復元に使わない) */
-function graph(ids: string[], pairs: [string, string][]): GameMap {
-  return {
-    id: 'graph',
-    name: 'テスト用マップ',
-    regions: [{ id: 'r', name: '地域' }],
-    stations: ids.map((id, i) => ({
-      id,
-      name: id,
-      regionId: 'r',
-      stationType: 'normal' as const,
-      position: { x: i * 10, y: 0 },
-      connectedStationIds: [],
-      propertyIds: [],
-    })),
-    edges: pairs.map(([a, b]) => ({ id: `${a}-${b}`, fromStationId: a, toStationId: b })),
-  };
-}
-
-/** 三角形 A-B-C(出発駅に戻る経路がある) */
-const triangle = graph(
-  ['A', 'B', 'C'],
-  [
-    ['A', 'B'],
-    ['B', 'C'],
-    ['C', 'A'],
-  ],
-);
+import { graphMap, lineMap, triangleMap } from './testUtils';
 
 /** 四角形 A-B-C-D(向かいの駅へ2通りの経路がある) */
-const square = graph(
+const square = graphMap(
   ['A', 'B', 'C', 'D'],
   [
     ['A', 'B'],
@@ -52,10 +23,10 @@ const square = graph(
 
 /**
  * 分岐駅 J に、行き止まりの支線 J-X1-X2 と、一周4歩の環 J-L1-L2-L3-J がつながる。
- * S から5歩で J に戻るには、支線の端で折り返す経路と、環を一周する経路の2通りがある。
- * 支線の接続を先に並べ、探索順だけなら折り返しの経路が先に見つかるようにしてある。
+ * S から5歩で J に戻る経路は、環を一周するものだけ(支線の端で折り返す経路は移動ルールで認めない)。
+ * 支線の接続を先に並べ、折り返しを認めていたら探索順で折り返しの経路が先に見つかるようにしてある。
  */
-const spurAndLoop = graph(
+const spurAndLoop = graphMap(
   ['S', 'J', 'X1', 'X2', 'L1', 'L2', 'L3'],
   [
     ['S', 'J'],
@@ -89,10 +60,23 @@ describe('isLegalMovePath(移動ルールどおりの経路か)', () => {
     expect(isLegalMovePath(lineMap, ['B'])).toBe(true);
   });
 
-  it('直前の駅へすぐ引き返す経路は不正(行き止まりの折り返しだけは合法)', () => {
+  it('直前の駅へすぐ引き返す経路は不正。行き止まりで折り返す経路も不正', () => {
     expect(isLegalMovePath(lineMap, ['A', 'B', 'A'])).toBe(false);
-    expect(isLegalMovePath(lineMap, ['B', 'A', 'B'])).toBe(true);
+    expect(isLegalMovePath(lineMap, ['B', 'A', 'B'])).toBe(false);
+    expect(isLegalMovePath(spurAndLoop, ['S', 'J', 'X1', 'X2', 'X1', 'J'])).toBe(false);
+  });
+
+  it('周回路を回って出発駅に戻る経路は合法', () => {
+    expect(isLegalMovePath(triangleMap, ['A', 'B', 'C', 'A'])).toBe(true);
+    expect(isLegalMovePath(spurAndLoop, ['S', 'J', 'L1', 'L2', 'L3', 'J'])).toBe(true);
+  });
+
+  it('どの経路でも出目ちょうどに進めない移動に限り、行き止まりで折り返す経路を合法とする', () => {
+    // C から3歩は折り返さずには進めない(移動ルールの救済)
     expect(isLegalMovePath(lineMap, ['C', 'D', 'C', 'B'])).toBe(true);
+    expect(isLegalMovePath(lineMap, ['C', 'B', 'A', 'B'])).toBe(true);
+    // 救済でも、行き止まりでない駅で引き返すのは不正
+    expect(isLegalMovePath(lineMap, ['C', 'B', 'C', 'D'])).toBe(false);
   });
 
   it('接続していない駅へ飛ぶ経路・存在しない駅から始まる経路は不正', () => {
@@ -108,8 +92,12 @@ describe('findMovePath(指定歩数ちょうどの経路の復元)', () => {
     expect(findMovePath(lineMap, 'A', 'D', 3)).toEqual(['A', 'B', 'C', 'D']);
   });
 
-  it('行き止まりでは折り返す経路を復元する', () => {
-    expect(findMovePath(lineMap, 'B', 'B', 2)).toEqual(['B', 'A', 'B']);
+  it('行き止まりで折り返す経路は復元しない', () => {
+    expect(findMovePath(lineMap, 'B', 'B', 2)).toBeNull();
+    expect(findMovePath(lineMap, 'B', 'D', 2)).toEqual(['B', 'C', 'D']);
+  });
+
+  it('どの経路でも出目ちょうどに進めないときは、行き止まりで折り返す経路を復元する', () => {
     // C → B の3歩は「C→D→C→B」と「C→B→A→B」のどちらも折り返しを1回含む合法な経路
     const path = findMovePath(lineMap, 'C', 'B', 3);
     expectValidPath(lineMap, path, 'C', 'B', 3);
@@ -119,9 +107,13 @@ describe('findMovePath(指定歩数ちょうどの経路の復元)', () => {
     ]).toContainEqual(path);
   });
 
-  it('出発駅に戻る合法な経路を復元する', () => {
-    const path = findMovePath(triangle, 'A', 'A', 3);
-    expectValidPath(triangle, path, 'A', 'A', 3);
+  it('周回路を回って出発駅に戻る経路を復元する', () => {
+    const path = findMovePath(triangleMap, 'A', 'A', 3);
+    expectValidPath(triangleMap, path, 'A', 'A', 3);
+    expect([
+      ['A', 'B', 'C', 'A'],
+      ['A', 'C', 'B', 'A'],
+    ]).toContainEqual(path);
   });
 
   it('その歩数で着けない駅・存在しない駅は null', () => {
@@ -141,9 +133,8 @@ describe('findMovePath(指定歩数ちょうどの経路の復元)', () => {
     for (let i = 0; i < 5; i += 1) expect(findMovePath(square, 'A', 'C', 2)).toEqual(first);
   });
 
-  it('ほかに経路があれば、行き止まりで折り返す経路より普通に進む経路を選ぶ', () => {
+  it('行き止まりの支線で折り返す経路は使わず、環を一周する経路を復元する', () => {
     expect(getReachableStations(spurAndLoop, 'S', 5)).toContain('J');
-    expect(isLegalMovePath(spurAndLoop, ['S', 'J', 'X1', 'X2', 'X1', 'J'])).toBe(true);
     const path = findMovePath(spurAndLoop, 'S', 'J', 5);
     expectValidPath(spurAndLoop, path, 'S', 'J', 5);
     expect(path).toEqual(['S', 'J', 'L1', 'L2', 'L3', 'J']);
