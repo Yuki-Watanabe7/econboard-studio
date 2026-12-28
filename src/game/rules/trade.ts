@@ -78,6 +78,7 @@ export function createTradeOffer(state: GameState, input: TradeOfferInput): Rule
     'trade',
     `${from.name} が ${to.name} にトレードを提案した(提示 ${offer.offeredCash}G + 物件${offer.offeredPropertyIds.length}件 / 要求 ${offer.requestedCash}G + 物件${offer.requestedPropertyIds.length}件)`,
     from.id,
+    { kind: 'trade', status: 'proposed', offer },
   );
   return { ok: true, state: next };
 }
@@ -136,7 +137,11 @@ export function acceptTradeOffer(state: GameState, offerId: string): RuleResult 
   }
   next = { ...next, pendingTradeOffer: null };
   next = recalculateAllNetWorth(next);
-  next = addLog(next, 'trade', `${to.name} がトレードを受諾した`, to.id);
+  next = addLog(next, 'trade', `${to.name} がトレードを受諾した`, to.id, {
+    kind: 'trade',
+    status: 'accepted',
+    offer: { ...offer, status: 'accepted' },
+  });
   return { ok: true, state: next };
 }
 
@@ -153,6 +158,7 @@ export function rejectTradeOffer(state: GameState, offerId: string): RuleResult 
     'trade',
     `${to?.name ?? offer.toPlayerId} がトレードを拒否した`,
     offer.toPlayerId,
+    { kind: 'trade', status: 'rejected', offer: { ...offer, status: 'rejected' } },
   );
   return { ok: true, state: next };
 }

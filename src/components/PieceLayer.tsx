@@ -24,6 +24,8 @@ interface PieceLayerProps {
   scale: number;
   /** 移動の演出の最中の駒(手番の駒) */
   traveler?: TravelingPiece | null;
+  /** 目的地に着いて喜んでいる駒(結果の帯が目的地到着の行を見せている間) */
+  celebratePlayerIds?: string[];
 }
 
 /** 移動中の駒の足元を線路からどれだけ下げるか(駒の座標)。車体の下の方を線路が通り、線路の上を走って見える */
@@ -51,6 +53,7 @@ export function PieceLayer({
   players,
   scale,
   traveler,
+  celebratePlayerIds = [],
 }: PieceLayerProps) {
   const names = new Map(players.map((p) => [p.id, p.name]));
   const entries: PieceEntry[] = groups.flatMap((group) => {
@@ -103,6 +106,7 @@ export function PieceLayer({
           'map-piece',
           entry.active && 'map-piece--active',
           entry.travel && 'map-piece--traveling',
+          !entry.travel && celebratePlayerIds.includes(entry.playerId) && 'map-piece--celebrate',
         ]
           .filter(Boolean)
           .join(' ');

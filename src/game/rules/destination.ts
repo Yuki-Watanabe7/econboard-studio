@@ -82,6 +82,7 @@ export function resolveDestinationArrival(
     'destination',
     `${player.name} が目的地 ${station.name} に到着! 報酬 ${reward.toLocaleString()}G を獲得した`,
     playerId,
+    { kind: 'destinationReached', playerId, stationId: station.id, reward },
   );
 
   // 直前の目的地と同じ駅は連続で選ばない
@@ -89,7 +90,11 @@ export function resolveDestinationArrival(
   if (nextDestinationId !== null) {
     const nextStation = findStation(next, nextDestinationId);
     next = { ...next, currentDestinationStationId: nextDestinationId };
-    next = addLog(next, 'destination', `次の目的地は ${nextStation?.name} に決まった`);
+    next = addLog(next, 'destination', `次の目的地は ${nextStation?.name} に決まった`, undefined, {
+      kind: 'destinationChanged',
+      fromStationId: station.id,
+      toStationId: nextDestinationId,
+    });
   }
 
   return { ok: true, state: recalculateAllNetWorth(next) };

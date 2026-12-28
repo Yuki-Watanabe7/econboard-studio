@@ -2,12 +2,14 @@ import type {
   EconomicEvent,
   EconomicModifier,
   EconomicState,
+  GameLogDetail,
   GameState,
+  Player,
   Property,
   RegionId,
   RuleResult,
 } from '../types';
-import { addLog } from './helpers';
+import { addLog, findStation } from './helpers';
 
 /** 年月の比較。a < b なら負、a === b なら 0、a > b なら正 */
 export function compareYearMonth(
@@ -78,9 +80,42 @@ export function assessPropertyValue(
   return Math.round(property.price * multiplier);
 }
 
+/** プレイヤーの総資産 = 現金 + 保有物件の現在評価額(経済状態の倍率込み) */
+export function calculateNetWorth(state: GameState, player: Player): number {
+  const assetValue = player.ownedPropertyIds.reduce((sum, propertyId) => {
+    const property = state.properties.find((p) => p.id === propertyId);
+    if (!property) return sum;
+    const station = findStation(state, property.stationId);
+    if (!station) return sum;
+    return sum + assessPropertyValue(property, station.regionId, state.economicState);
+  }, 0);
+  return player.cash + assetValue;
+}
+
+/** 全プレイヤーの netWorth を再計算する */
+export function recalculateAllNetWorth(state: GameState): GameState {
+  return {
+    ...state,
+    players: state.players.map((p) => ({ ...p, netWorth: calculateNetWorth(state, p) })),
+  };
+}
+
+/** 効果の対象(地域・業種)に当たる物件か */
+function effectTargetsProperty(
+  event: EconomicEvent,
+  regionId: RegionId,
+  category: Property['category'],
+): boolean {
+  return event.effects.some((effect) =>
+    effect.target.type === 'region' ? effect.target.id === regionId : effect.target.id === category,
+  );
+}
+
 /**
  * 経済イベントを適用し、有効な modifier を追加する。
  * durationMonths が n の場合、適用月を含めて n ヶ月効果が続く。
+ * 評価額の倍率はすぐに総資産へ効くため、適用後に総資産を再計算する。
+ * ログには対象の物件を持っていたプレイヤーごとの件数と総資産の変化を添える(画面の結果表示に使う)。
  */
 export function applyEconomicEvent(state: GameState, event: EconomicEvent): RuleResult {
   if (event.effects.length === 0) {
@@ -107,7 +142,34 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
       activeModifiers: [...state.economicState.activeModifiers, ...modifiers],
     },
   };
-  next = addLog(next, 'economy', `経済イベント発生: ${event.name} — ${event.description}`);
+  next = recalculateAllNetWorth(next);
+
+  const impacts: Extract<GameLogDetail, { kind: 'economicEvent' }>['impacts'] = [];
+  for (const player of state.players) {
+    const propertyCount = player.ownedPropertyIds.filter((propertyId) => {
+      const property = state.properties.find((p) => p.id === propertyId);
+      const station = property && findStation(state, property.stationId);
+      return (
+        !!property && !!station && effectTargetsProperty(event, station.regionId, property.category)
+      );
+    }).length;
+    if (propertyCount === 0) continue;
+    const after = next.players.find((p) => p.id === player.id);
+    impacts.push({
+      playerId: player.id,
+      propertyCount,
+      netWorthChange:
+        (after ? calculateNetWorth(next, after) : 0) - calculateNetWorth(state, player),
+    });
+  }
+
+  next = addLog(
+    next,
+    'economy',
+    `経済イベント発生: ${event.name} — ${event.description}`,
+    undefined,
+    { kind: 'economicEvent', eventId: event.id, expiresAfter, impacts },
+  );
   return { ok: true, state: next };
 }
 

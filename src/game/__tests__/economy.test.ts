@@ -5,9 +5,10 @@ import {
   assessPropertyValue,
   calculatePropertyIncome,
   compareYearMonth,
+  recalculateAllNetWorth,
 } from '../rules/economy';
 import { sampleEvents } from '../sampleData';
-import { setupState } from './testUtils';
+import { giveProperty, setupState } from './testUtils';
 
 describe('addMonths / compareYearMonth', () => {
   it('年をまたぐ加算ができる', () => {
@@ -67,5 +68,41 @@ describe('applyEconomicEvent', () => {
     expect(assessPropertyValue(department, 'midtown', result.state.economicState)).toBe(2800);
     // 対象外カテゴリは変化なし
     expect(assessPropertyValue(bakery, 'midtown', result.state.economicState)).toBe(1200);
+  });
+
+  it('評価額の倍率はすぐ総資産に効き、対象の物件を持つプレイヤーごとの影響をログに添える', () => {
+    // プレイヤー1: 小売(4000G)と飲食(1200G)、プレイヤー2: 飲食のみ
+    let state = giveProperty(setupState(), '0', 'prop-central-department');
+    state = giveProperty(state, '0', 'prop-central-bakery');
+    state = recalculateAllNetWorth(giveProperty(state, '1', 'prop-riverside-cafe'));
+    const before = state.players.map((p) => p.netWorth);
+    const slump = sampleEvents.find((e) => e.id === 'ev-retail-slump')!;
+    const result = applyEconomicEvent(state, slump);
+    if (!result.ok) throw new Error(result.reason);
+
+    const after = result.state.players;
+    // 小売 4000G × 0.7 = 2800G → 総資産が 1200G 下がる。対象外のプレイヤーは変わらない
+    expect(after[0].netWorth).toBe(state.players[0].cash + 2800 + 1200);
+    expect(after[1].netWorth).toBe(before[1]);
+    expect(result.state.logs.at(-1)?.detail).toEqual({
+      kind: 'economicEvent',
+      eventId: 'ev-retail-slump',
+      expiresAfter: { year: 1, month: 9 },
+      impacts: [{ playerId: '0', propertyCount: 1, netWorthChange: -1200 }],
+    });
+  });
+
+  it('収益率だけの効果は総資産を変えず、対象の物件の件数だけを影響として添える', () => {
+    const state = recalculateAllNetWorth(giveProperty(setupState(), '1', 'prop-harbor-warehouse'));
+    const boom = sampleEvents.find((e) => e.id === 'ev-bayside-boom')!;
+    const result = applyEconomicEvent(state, boom);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.state.players.map((p) => p.netWorth)).toEqual(
+      state.players.map((p) => p.netWorth),
+    );
+    const detail = result.state.logs.at(-1)?.detail;
+    expect(detail?.kind === 'economicEvent' && detail.impacts).toEqual([
+      { playerId: '1', propertyCount: 1, netWorthChange: 0 },
+    ]);
   });
 });

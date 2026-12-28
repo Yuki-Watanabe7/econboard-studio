@@ -42,6 +42,8 @@ import {
 } from './map/viewport';
 import { MapLegend } from './MapLegend';
 import { PieceLayer, type TravelingPiece } from './PieceLayer';
+import type { FeedHighlight } from './results/feed';
+import { MapHighlight } from './results/MapHighlight';
 import { RouteLayer } from './RouteLayer';
 import { getScenarioAppearance } from './scenery';
 import { mapBounds, type Point } from './scenery/geometry';
@@ -90,6 +92,8 @@ interface MapStageProps {
   travel?: MapTravel | null;
   /** 移動候補を指したとき・指すのをやめたとき(null) */
   onHoverStation?: (stationId: StationId | null) => void;
+  /** 結果の帯が見せている目的地の行に合わせて強調する駅(到着した目的地・次の目的地)と駒 */
+  highlights?: FeedHighlight[];
 }
 
 /** 盤面で見せる移動の演出(turn/hooks.ts の ActiveTravel のうち盤面が使うもの) */
@@ -148,6 +152,7 @@ export function MapStage({
   routePreview = null,
   travel = null,
   onHoverStation,
+  highlights = [],
 }: MapStageProps) {
   const idPrefix = 'map' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const appearance = getScenarioAppearance(scenarioId);
@@ -844,6 +849,17 @@ export function MapStage({
               progress={routeProgress}
             />
           )}
+          {highlights.map((highlight) => {
+            const station = stationById.get(highlight.stationId);
+            return station ? (
+              <MapHighlight
+                key={highlight.key}
+                highlight={highlight}
+                station={station}
+                markScale={markScale}
+              />
+            ) : null;
+          })}
           {arrival && arrivalAt && (
             <ArrivalFlash
               key={arrival.key}
@@ -858,6 +874,9 @@ export function MapStage({
             players={players}
             scale={pieceK}
             traveler={traveler}
+            celebratePlayerIds={highlights.flatMap((h) =>
+              h.tone === 'goal' && h.playerId ? [h.playerId] : [],
+            )}
           />
         </svg>
       </div>

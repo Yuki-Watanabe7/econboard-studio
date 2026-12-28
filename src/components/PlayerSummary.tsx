@@ -11,10 +11,16 @@ import { pieceStyle } from './art/pieces';
 import { PlayerPieceIcon } from './art/PlayerPiece';
 import { formatMoney, playerColor } from './constants';
 import { Icon } from './Icon';
+import type { BalanceChange } from './results/results';
+import { BalanceDelta } from './results/ResultFeed';
 
 interface PlayerSummaryProps {
   G: GameState;
   currentPlayerId: string;
+  /** 直前の操作での現金・総資産の変化(結果の帯を見せている間だけ渡す) */
+  changes?: BalanceChange[];
+  /** 変化の見分け(新しい操作の結果のたびに変わり、変化の札を出し直す) */
+  changeKey?: string;
 }
 
 /** 集めた物件(業種の絵柄と件数)と所持アイテム(絵柄と空き枠)を1行で見せる */
@@ -75,7 +81,7 @@ function Collection({ G, player }: { G: GameState; player: Player }) {
 }
 
 /** 全プレイヤーの要約(駒・順位・現在地・現金・総資産・集めた物件とアイテム)。常に画面下部に出す */
-export function PlayerSummary({ G, currentPlayerId }: PlayerSummaryProps) {
+export function PlayerSummary({ G, currentPlayerId, changes = [], changeKey }: PlayerSummaryProps) {
   // 順位は最終順位と同じ規則(同額同順位・破産者は下位)で、現在の総資産から並べる
   const ranks = new Map(buildFinalRanking(G).map((e) => [e.playerId, e.rank]));
   return (
@@ -84,10 +90,11 @@ export function PlayerSummary({ G, currentPlayerId }: PlayerSummaryProps) {
         const station = G.map.stations.find((s) => s.id === player.currentStationId);
         const bankrupt = player.status.bankrupt;
         const active = !G.gameOver && player.id === currentPlayerId;
+        const change = changes.find((c) => c.playerId === player.id);
         return (
           <li
             key={player.id}
-            className={`player-card ${active ? 'player-card--active' : ''} ${bankrupt ? 'player-card--bankrupt' : ''}`}
+            className={`player-card ${active ? 'player-card--active' : ''} ${bankrupt ? 'player-card--bankrupt' : ''} ${change ? 'player-card--changed' : ''}`}
             style={{ '--player-color': playerColor(player.id) } as CSSProperties}
             aria-current={active ? 'true' : undefined}
           >
@@ -103,6 +110,9 @@ export function PlayerSummary({ G, currentPlayerId }: PlayerSummaryProps) {
               </span>
               {bankrupt ? (
                 <span className="bankrupt-badge">破産</span>
+              ) : change ? (
+                // 直前の操作で現金・総資産が動いた間は、順位の札の位置にその増減を出す(名前を詰めないため)
+                <BalanceDelta key={changeKey} change={change} />
               ) : (
                 <span className="rank-badge">{ranks.get(player.id)}位</span>
               )}

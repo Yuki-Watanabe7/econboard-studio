@@ -1,27 +1,11 @@
-import type { FinalRankingEntry, GameState, Player, RuleResult } from '../types';
+import type { FinalRankingEntry, GameState, RuleResult } from '../types';
 import { addLog, findPlayer, findStation, updatePlayer } from './helpers';
-import { assessPropertyValue, calculatePropertyIncome, expireModifiers } from './economy';
+import { calculatePropertyIncome, expireModifiers, recalculateAllNetWorth } from './economy';
 import { fluctuatePropertyPrices } from './propertyValuation';
 
-/** プレイヤーの総資産 = 現金 + 保有物件の現在評価額 */
-export function calculateNetWorth(state: GameState, player: Player): number {
-  const assetValue = player.ownedPropertyIds.reduce((sum, propertyId) => {
-    const property = state.properties.find((p) => p.id === propertyId);
-    if (!property) return sum;
-    const station = findStation(state, property.stationId);
-    if (!station) return sum;
-    return sum + assessPropertyValue(property, station.regionId, state.economicState);
-  }, 0);
-  return player.cash + assetValue;
-}
-
-/** 全プレイヤーの netWorth を再計算する */
-export function recalculateAllNetWorth(state: GameState): GameState {
-  return {
-    ...state,
-    players: state.players.map((p) => ({ ...p, netWorth: calculateNetWorth(state, p) })),
-  };
-}
+// 総資産の計算は評価額の計算と一緒に economy.ts に置く(経済イベントの適用時にも再計算するため)。
+// 決算まわりから使う既存の呼び出しのために、ここからも公開する
+export { calculateNetWorth, recalculateAllNetWorth } from './economy';
 
 /**
  * 月次処理。月が進んだ直後に呼ぶ。
@@ -56,6 +40,7 @@ export function settleYear(state: GameState): GameState {
       'settlement',
       `年次決算: ${player.name} は物件収益 ${income}G を受け取った`,
       player.id,
+      { kind: 'propertyIncome', playerId: player.id, amount: income, year: next.currentYear },
     );
   }
   return recalculateAllNetWorth(next);
@@ -107,6 +92,8 @@ export function finalizeGame(state: GameState): GameState {
     next,
     'system',
     `ゲーム終了! 優勝は ${winnerNames}(総資産 ${finalRanking[0]?.netWorth.toLocaleString()}G)`,
+    undefined,
+    { kind: 'gameOver', winnerPlayerIds },
   );
 }
 
@@ -160,8 +147,13 @@ export function endPlayerTurn(
     next = advanceMonth(next, random);
   }
   // 失効したトレードオファーを掃除する
-  if (next.pendingTradeOffer && next.pendingTradeOffer.expiresOnTurn < next.turnNumber) {
-    next = addLog(next, 'trade', 'トレードオファーは期限切れになった');
+  const offer = next.pendingTradeOffer;
+  if (offer && offer.expiresOnTurn < next.turnNumber) {
+    next = addLog(next, 'trade', 'トレードオファーは期限切れになった', undefined, {
+      kind: 'trade',
+      status: 'expired',
+      offer: { ...offer, status: 'cancelled' },
+    });
     next = { ...next, pendingTradeOffer: null };
   }
   return { ok: true, state: next };
