@@ -1,47 +1,94 @@
-import type { CSSProperties } from 'react';
-import { isItemUsableNow } from '../game/rules/items';
-import { sampleItems } from '../game/sampleData';
-import type { GameState, TurnStage } from '../game/types';
+import type { CSSProperties, ReactNode } from 'react';
+import type {
+  ActionAvailability,
+  ItemActionAvailability,
+  TurnActions,
+} from '../game/rules/turnActions';
+import type { GameState } from '../game/types';
+import { ItemIcon } from './art/ItemArt';
 import { PlayerPieceIcon } from './art/PlayerPiece';
 import { playerColor } from './constants';
-import { DiceFace } from './DiceFace';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import type { SideTab } from './SidePanel';
+import { DiceTray } from './turn/DiceTray';
+import type { RollTiming } from './turn/motion';
+import { TURN_STEPS, turnStepIndex, type TurnPhase } from './turn/phase';
 
 interface ActionDockProps {
   G: GameState;
   currentPlayerId: string;
-  onRoll: () => void;
+  /** 画面から見た手番の段階(サイコロが転がっている最中を含む) */
+  phase: TurnPhase;
+  /** 今できる操作と、できない理由(rules/turnActions.ts) */
+  actions: TurnActions;
+  /** サイコロの演出の長さ(転がっている最中の表示に使う) */
+  rollTiming: RollTiming;
+  /** 段階が替わった直後など、連打を防ぐために主な操作を受け付けない間は true */
+  locked?: boolean;
   /** 移動先として選んでいる候補の駅名(未選択なら undefined) */
   selectedStationName?: string;
+  onRoll: () => void;
+  onUseItem: (instanceId: string) => void;
+  onSkipRoll: () => void;
   /** 選んでいる候補への移動を確定する */
   onConfirmMove: () => void;
   onEndTurn: () => void;
   onOpenTab: (tab: SideTab) => void;
+  /** 盤面を移動候補の全体が見える位置へ動かす */
+  onShowCandidates: () => void;
   onShowResult: () => void;
 }
 
-const STEPS: { stage: TurnStage; label: string }[] = [
-  { stage: 'idle', label: 'サイコロ' },
-  { stage: 'awaitingDestination', label: '移動先' },
-  { stage: 'arrived', label: '到着後の行動' },
-];
+/** アイテムを使うボタンの文言。効果の種類で決める(サイコロ系は「振る」操作の別の選択肢として見せる) */
+function itemActionLabel(item: ItemActionAvailability): string {
+  const { definition } = item;
+  switch (definition.effect.type) {
+    case 'multiRoll':
+      return `${definition.name}で振る(${definition.effect.diceCount}個)`;
+    case 'rerollDice':
+      return `${definition.name}で振り直す`;
+    default:
+      return `${definition.name}を使う`;
+  }
+}
 
-/** 手番の操作部(画面右下)。今やることを1行で示し、主な操作ボタンを置く */
+interface MainButton {
+  /** 'end'(ターン終了)は段階によらず右端に置き、別の操作の連打で押されない位置に保つ */
+  slot: 'main' | 'end';
+  label: string;
+  icon: IconName;
+  iconAfter?: boolean;
+  onClick: () => void;
+  availability: ActionAvailability;
+  /** 強調しない操作(演出のスキップ)。連打防止の対象にもしない */
+  quiet?: boolean;
+}
+
+/**
+ * 手番の操作部(画面右下)。誰の手番か・手番の流れのどこにいるか・今やること(主な操作)を示し、
+ * できない操作はボタンを無効にして理由を添える。サイコロ系のアイテムは「振る」の別の選択肢として並べる。
+ */
 export function ActionDock({
   G,
   currentPlayerId,
-  onRoll,
+  phase,
+  actions,
+  rollTiming,
+  locked = false,
   selectedStationName,
+  onRoll,
+  onUseItem,
+  onSkipRoll,
   onConfirmMove,
   onEndTurn,
   onOpenTab,
+  onShowCandidates,
   onShowResult,
 }: ActionDockProps) {
   const player = G.players.find((p) => p.id === currentPlayerId);
   const station = G.map.stations.find((s) => s.id === player?.currentStationId);
 
-  if (G.gameOver) {
+  if (phase === 'over') {
     return (
       <section className="action-dock action-dock--over" aria-label="ゲーム終了">
         <div className="action-dock-title">
@@ -58,27 +105,166 @@ export function ActionDock({
     );
   }
 
-  const stage = G.turnStage;
-  const stepIndex = STEPS.findIndex((s) => s.stage === stage);
+  const stepIndex = turnStepIndex(phase);
   const propertiesHere = G.properties.filter((p) => p.stationId === station?.id);
   const buyable = propertiesHere.filter((p) => p.ownerPlayerId === null);
-  const usableItems =
-    player?.inventory.filter((i) => {
-      const definition = sampleItems.find((d) => d.id === i.itemId);
-      return definition !== undefined && isItemUsableNow(definition, stage);
-    }).length ?? 0;
+  const atShop = station?.stationType === 'shop';
+  const usableItems = actions.items.filter((i) => i.availability.available);
+  const unusableCount = actions.items.length - usableItems.length;
 
+  // --- 今やること(読み上げにも使う) ---
   let message: string;
-  if (stage === 'idle') message = 'サイコロを振って、進む駅を決めましょう。';
-  else if (stage === 'awaitingDestination')
+  if (phase === 'start') {
+    message =
+      usableItems.length > 0
+        ? 'サイコロを振って、進む駅を決めましょう。アイテムは振る前に使えます。'
+        : 'サイコロを振って、進む駅を決めましょう。';
+  } else if (phase === 'rolling') {
+    message = 'サイコロを振っています…';
+  } else if (phase === 'choose') {
     message = selectedStationName
       ? `${selectedStationName}を選んでいます。よければ「移動する」で確定します。`
-      : `青い輪の駅(${G.reachableStationIds.length}駅)から移動先を選び、着いたときの情報を確かめましょう。`;
-  else message = `${station?.name ?? ''}に到着しました。`;
+      : `出目 ${G.lastDiceRoll ?? 0} で行ける駅は ${G.reachableStationIds.length}駅です。`;
+  } else {
+    const todo = [
+      buyable.length > 0 ? '物件を買う' : null,
+      atShop ? 'ショップで買い物をする' : null,
+    ].filter((t): t is string => t !== null);
+    message = `${station?.name ?? ''}に到着しました。${
+      todo.length > 0 ? `${todo.join('・')}なら今のうちに。` : ''
+    }済んだら「ターン終了」へ。`;
+  }
+
+  // --- 主な操作 ---
+  const endTurnButton: MainButton = {
+    slot: 'end',
+    label: 'ターン終了',
+    icon: 'chevronRight',
+    iconAfter: true,
+    onClick: onEndTurn,
+    availability: actions.endTurn,
+  };
+  let buttons: MainButton[];
+  if (phase === 'start') {
+    buttons = [
+      {
+        slot: 'main',
+        label: 'サイコロを振る',
+        icon: 'dice',
+        onClick: onRoll,
+        availability: actions.roll,
+      },
+      endTurnButton,
+    ];
+  } else if (phase === 'rolling') {
+    buttons = [
+      {
+        slot: 'main',
+        label: 'スキップ',
+        icon: 'chevronRight',
+        iconAfter: true,
+        onClick: onSkipRoll,
+        availability: { available: true },
+        quiet: true,
+      },
+      endTurnButton,
+    ];
+  } else if (phase === 'choose') {
+    buttons = [
+      {
+        slot: 'main',
+        label: selectedStationName ? `${selectedStationName}に移動する` : '移動する',
+        icon: 'train',
+        onClick: onConfirmMove,
+        availability: !actions.move.available
+          ? actions.move
+          : selectedStationName
+            ? { available: true }
+            : { available: false, reason: '盤面の青い輪か一覧から行き先を選ぶと、移動できます' },
+      },
+      endTurnButton,
+    ];
+  } else {
+    buttons = [endTurnButton];
+  }
+  // 最初の「できない」操作の理由を、ボタンの下に文字で出す(押せない理由が分かるように)
+  const blocked = buttons.find((b) => !b.availability.available);
+  const hint =
+    phase === 'rolling'
+      ? 'サイコロの皿か「スキップ」を押すと、すぐに出目を確定します'
+      : blocked && !blocked.availability.available
+        ? blocked.availability.reason
+        : undefined;
+
+  // --- その場でできる操作(アイテム・パネルへの移動) ---
+  const chips: ReactNode[] = [];
+  const itemChip = (item: ItemActionAvailability) => (
+    <button
+      key={item.instanceId}
+      type="button"
+      className="button-chip button-chip--item"
+      onClick={() => onUseItem(item.instanceId)}
+      aria-disabled={locked || undefined}
+    >
+      <ItemIcon definition={item.definition} size={16} />
+      {itemActionLabel(item)}
+    </button>
+  );
+  if (phase === 'choose') {
+    chips.push(
+      <button key="list" type="button" className="button-chip" onClick={() => onOpenTab('move')}>
+        <Icon name="train" size={15} />
+        一覧で比べる
+      </button>,
+      <button key="map" type="button" className="button-chip" onClick={onShowCandidates}>
+        <Icon name="candidates" size={15} />
+        盤面で見渡す
+      </button>,
+    );
+  }
+  if (phase === 'arrived' && propertiesHere.length > 0) {
+    chips.push(
+      <button
+        key="property"
+        type="button"
+        className="button-chip"
+        onClick={() => onOpenTab('property')}
+      >
+        <Icon name="building" size={15} />
+        この駅の物件 {propertiesHere.length}件
+        {buyable.length > 0 && <span className="chip-count">未所有 {buyable.length}</span>}
+      </button>,
+    );
+  }
+  if (phase === 'arrived' && atShop) {
+    chips.push(
+      <button key="shop" type="button" className="button-chip" onClick={() => onOpenTab('items')}>
+        <Icon name="bag" size={15} />
+        ショップを開く
+      </button>,
+    );
+  }
+  if (phase !== 'rolling') {
+    chips.push(...usableItems.map(itemChip));
+    if (unusableCount > 0) {
+      chips.push(
+        <button
+          key="items"
+          type="button"
+          className="button-chip button-chip--quiet"
+          onClick={() => onOpenTab('items')}
+          title="今は使えないアイテム。使えるタイミングはアイテムのパネルで確かめられます"
+        >
+          <Icon name="bag" size={15} />
+          {usableItems.length > 0 ? `ほかのアイテム ${unusableCount}` : `アイテム ${unusableCount}`}
+        </button>,
+      );
+    }
+  }
 
   return (
     <section
-      className="action-dock"
+      className={`action-dock action-dock--${phase}`}
       aria-label="手番の操作"
       style={{ '--player-color': playerColor(currentPlayerId) } as CSSProperties}
     >
@@ -88,9 +274,9 @@ export function ActionDock({
           {player?.name} の手番
         </div>
         <ol className="turn-steps" aria-label="手番の進み具合">
-          {STEPS.map((s, i) => (
+          {TURN_STEPS.map((s, i) => (
             <li
-              key={s.stage}
+              key={s.id}
               className={i === stepIndex ? 'is-current' : i < stepIndex ? 'is-done' : undefined}
               aria-current={i === stepIndex ? 'step' : undefined}
             >
@@ -100,78 +286,54 @@ export function ActionDock({
         </ol>
       </div>
       <div className="action-dock-body">
-        <div className="dice-tray" aria-label="サイコロの出目">
-          {G.lastDiceRolls.length > 0 ? (
-            G.lastDiceRolls.map((value, i) => <DiceFace key={i} value={value} />)
-          ) : (
-            <DiceFace value={null} />
-          )}
-          {G.lastDiceRolls.length > 1 && <span className="dice-total">計 {G.lastDiceRoll}</span>}
-        </div>
+        <DiceTray
+          rolls={G.lastDiceRolls}
+          rollKey={G.diceRollCount}
+          rolling={phase === 'rolling'}
+          timing={rollTiming}
+          onSkip={onSkipRoll}
+          size={G.lastDiceRolls.length >= 3 ? 34 : 40}
+        />
         <div className="action-dock-main">
           <p className="action-dock-message" aria-live="polite">
+            <span className="visually-hidden">{player?.name} の手番。</span>
             {message}
           </p>
-          <div className="action-dock-context">
-            {stage === 'arrived' && propertiesHere.length > 0 && (
-              <button type="button" className="button-chip" onClick={() => onOpenTab('property')}>
-                <Icon name="building" size={15} />
-                この駅の物件 {propertiesHere.length}件
-                {buyable.length > 0 && <span className="chip-count">未所有 {buyable.length}</span>}
-              </button>
-            )}
-            {stage === 'arrived' && station?.stationType === 'shop' && (
-              <button type="button" className="button-chip" onClick={() => onOpenTab('items')}>
-                <Icon name="bag" size={15} />
-                ショップを開く
-              </button>
-            )}
-            {stage === 'awaitingDestination' && (
-              <button type="button" className="button-chip" onClick={() => onOpenTab('move')}>
-                <Icon name="train" size={15} />
-                候補を一覧で比べる
-              </button>
-            )}
-            {usableItems > 0 && (
-              <button type="button" className="button-chip" onClick={() => onOpenTab('items')}>
-                <Icon name="bag" size={15} />
-                使えるアイテム {usableItems}
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="action-dock-buttons">
-          {stage === 'awaitingDestination' ? (
-            <button
-              type="button"
-              className={selectedStationName ? 'button-primary' : 'button-quiet'}
-              onClick={onConfirmMove}
-              disabled={!selectedStationName}
-              title={selectedStationName ? undefined : '先に移動先の候補を選んでください'}
-            >
-              <Icon name="train" />
-              {selectedStationName ? `${selectedStationName}に移動する` : '移動する'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={stage === 'idle' ? 'button-primary' : 'button-quiet'}
-              onClick={onRoll}
-              disabled={stage !== 'idle'}
-            >
-              <Icon name="dice" />
-              サイコロを振る
-            </button>
+          {hint && (
+            <p className="action-dock-hint">
+              <Icon name="info" size={13} />
+              {hint}
+            </p>
           )}
-          <button
-            type="button"
-            className={stage === 'arrived' ? 'button-primary' : 'button-quiet'}
-            onClick={onEndTurn}
-            disabled={stage !== 'arrived'}
-          >
-            ターン終了
-            <Icon name="chevronRight" />
-          </button>
+          {chips.length > 0 && <div className="action-dock-context">{chips}</div>}
+        </div>
+        <div className="action-dock-controls">
+          <div className="action-dock-buttons">
+            {buttons.map((b) => {
+              const available = b.availability.available;
+              // 最初に押せる操作を強調する(スキップは除く)
+              const primary =
+                available &&
+                !b.quiet &&
+                b === buttons.find((x) => x.availability.available && !x.quiet);
+              const arming = available && !b.quiet && locked;
+              return (
+                <button
+                  key={b.slot}
+                  type="button"
+                  className={`${primary ? 'button-primary' : 'button-quiet'}${arming ? ' is-arming' : ''}`}
+                  onClick={b.onClick}
+                  disabled={!available}
+                  aria-disabled={arming || undefined}
+                  title={available ? undefined : b.availability.reason}
+                >
+                  {!b.iconAfter && <Icon name={b.icon} />}
+                  {b.label}
+                  {b.iconAfter && <Icon name={b.icon} />}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>

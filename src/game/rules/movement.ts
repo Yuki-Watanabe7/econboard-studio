@@ -110,6 +110,7 @@ export function applyDiceRoll(
     ...state,
     lastDiceRoll: total,
     lastDiceRolls: rolls,
+    diceRollCount: state.diceRollCount + 1,
     reachableStationIds: reachable,
     turnStage: 'awaitingDestination',
   };

@@ -73,6 +73,8 @@ interface MapStageProps {
   onSelectStation?: (stationId: StationId) => void;
   /** ヘッダー等から「この駅を表示」を頼むとき */
   focusRequest?: FocusRequest | null;
+  /** 手番の操作部から「移動候補の全体を表示」を頼むときの連番(変わるたびに候補全体へ寄る) */
+  fitCandidatesRequest?: number;
 }
 
 /** タップとドラッグを分けるしきい値(画面ピクセル) */
@@ -109,6 +111,7 @@ export function MapStage({
   selectedStationId = null,
   onSelectStation,
   focusRequest,
+  fitCandidatesRequest = 0,
 }: MapStageProps) {
   const idPrefix = 'map' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const appearance = getScenarioAppearance(scenarioId);
@@ -324,6 +327,11 @@ export function MapStage({
     focusStation(focusRequest.stationId);
     setInfoId(focusRequest.stationId);
   }, [focusRequest, focusStation]);
+  useEffect(() => {
+    if (fitCandidatesRequest > 0) fitCandidates();
+    // 頼まれたときだけ動かす(候補が変わっただけでは動かさない)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitCandidatesRequest]);
 
   // --- 操作 ---
   const selectStation = useCallback(

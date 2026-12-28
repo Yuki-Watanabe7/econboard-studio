@@ -2,6 +2,8 @@ import type { GameLogEntry } from '../game/types';
 import { BrandMark } from './Brand';
 import { LOG_ICONS } from './constants';
 import { Icon } from './Icon';
+import type { MotionLevel } from './turn/motion';
+import { MotionSetting } from './turn/MotionSetting';
 
 interface GameHeaderProps {
   scenarioName: string;
@@ -18,6 +20,9 @@ interface GameHeaderProps {
   /** 開発用パネルの開閉(?debug=1 で開いたときだけ渡す) */
   onToggleDebug?: () => void;
   debugOpen?: boolean;
+  /** サイコロ・手番の切り替えの演出の量 */
+  motionLevel: MotionLevel;
+  onMotionChange: (level: MotionLevel) => void;
   onExit: () => void;
 }
 
@@ -36,6 +41,8 @@ export function GameHeader({
   onOpenLog,
   onToggleDebug,
   debugOpen,
+  motionLevel,
+  onMotionChange,
   onExit,
 }: GameHeaderProps) {
   return (
@@ -83,6 +90,7 @@ export function GameHeader({
       </button>
 
       <div className="game-header-actions">
+        <MotionSetting level={motionLevel} onChange={onMotionChange} />
         {onToggleDebug && (
           <button
             type="button"

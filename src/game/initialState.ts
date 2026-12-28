@@ -93,6 +93,7 @@ export function createInitialState(
     currentDestinationStationId: destinationStationId,
     lastDiceRoll: null,
     lastDiceRolls: [],
+    diceRollCount: 0,
     reachableStationIds: [],
     turnStage: 'idle',
     nextLogId: 2,

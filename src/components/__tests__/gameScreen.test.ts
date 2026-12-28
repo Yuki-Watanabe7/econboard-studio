@@ -6,6 +6,8 @@ import { createInitialState } from '../../game/initialState';
 import { DESTINATION_REWARD } from '../../game/rules/destination';
 import { applyDiceRoll } from '../../game/rules/movement';
 import { finalizeGame } from '../../game/rules/settlement';
+import { getTurnActions } from '../../game/rules/turnActions';
+import { sampleItems } from '../../game/sampleData';
 import { getScenario } from '../../game/scenarios';
 import type { GameState } from '../../game/types';
 import { ActionDock } from '../ActionDock';
@@ -16,6 +18,7 @@ import { MovePanel } from '../MovePanel';
 import { getScenarioAppearance } from '../scenery';
 import { mapBounds } from '../scenery/geometry';
 import { StationInfoCard } from '../StationInfoCard';
+import { rollTiming } from '../turn/motion';
 
 /** boardgame.io の Client を通さずに盤面を描く(画面が使う ctx と moves だけを渡す) */
 function renderBoard(G: GameState, props: Partial<GameBoardProps> = {}): string {
@@ -161,7 +164,7 @@ describe('移動先の選択と到着プレビュー', () => {
       G.map.stations.length - G.reachableStationIds.length,
     );
     expect(html).toContain(
-      'class="button-quiet" disabled="" title="先に移動先の候補を選んでください"',
+      'class="button-quiet" disabled="" title="盤面の青い輪か一覧から行き先を選ぶと、移動できます"',
     );
     expect(html).toContain('選ぶだけでは移動しません');
     expect(html).not.toContain('サイコロを振る');
@@ -230,11 +233,17 @@ describe('移動先の選択と到着プレビュー', () => {
       createElement(ActionDock, {
         G,
         currentPlayerId: '0',
-        onRoll: vi.fn(),
+        phase: 'choose',
+        actions: getTurnActions(G, sampleItems),
+        rollTiming: rollTiming('full', 1),
         selectedStationName: '神田',
+        onRoll: vi.fn(),
+        onUseItem: vi.fn(),
+        onSkipRoll: vi.fn(),
         onConfirmMove: vi.fn(),
         onEndTurn: vi.fn(),
         onOpenTab: vi.fn(),
+        onShowCandidates: vi.fn(),
         onShowResult: vi.fn(),
       }),
     );
@@ -242,7 +251,8 @@ describe('移動先の選択と到着プレビュー', () => {
     expect(html).toMatch(
       /<button type="button" class="button-primary"[^>]*>.*?神田に移動する<\/button>/,
     );
-    expect(html).toContain('候補を一覧で比べる');
+    expect(html).toContain('一覧で比べる');
+    expect(html).toContain('盤面で見渡す');
   });
 
   it('統合マスの駅情報は構成する実在駅・駅番号・路線を表示する', () => {
