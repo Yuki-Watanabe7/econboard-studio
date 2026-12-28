@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type {
   ActionAvailability,
   ItemActionAvailability,
+  PropertyActions,
   TurnActions,
 } from '../game/rules/turnActions';
 import type { GameState } from '../game/types';
@@ -21,6 +22,10 @@ interface ActionDockProps {
   phase: TurnPhase;
   /** 今できる操作と、できない理由(rules/turnActions.ts) */
   actions: TurnActions;
+  /** 今いる駅の物件の購入可否(rules/turnActions.ts の getPropertyActions) */
+  propertyActions: PropertyActions;
+  /** 未解決のトレードの提案(届いていることを知らせ、パネルへの入口を出す) */
+  pendingTrade?: { fromName: string; toName: string };
   /** サイコロの演出の長さ(転がっている最中の表示に使う) */
   rollTiming: RollTiming;
   /** 移動の演出の最中の進み具合(phase が moving のときに渡す) */
@@ -77,6 +82,8 @@ export function ActionDock({
   currentPlayerId,
   phase,
   actions,
+  propertyActions,
+  pendingTrade,
   rollTiming,
   travel,
   locked = false,
@@ -112,8 +119,9 @@ export function ActionDock({
   }
 
   const stepIndex = turnStepIndex(phase);
-  const propertiesHere = G.properties.filter((p) => p.stationId === station?.id);
-  const buyable = propertiesHere.filter((p) => p.ownerPlayerId === null);
+  const propertiesHere = propertyActions.properties;
+  const purchasable = propertiesHere.filter((p) => p.availability.available);
+  const unowned = propertiesHere.filter((p) => p.outlook === 'affordable' || p.outlook === 'short');
   const atShop = station?.stationType === 'shop';
   const usableItems = actions.items.filter((i) => i.availability.available);
   const unusableCount = actions.items.length - usableItems.length;
@@ -139,7 +147,7 @@ export function ActionDock({
     message = `${player.name}は破産して脱落しました。「ターン終了」で次のプレイヤーへ進みます。`;
   } else {
     const todo = [
-      buyable.length > 0 ? '物件を買う' : null,
+      purchasable.length > 0 ? '物件を買う' : null,
       atShop ? 'ショップで買い物をする' : null,
     ].filter((t): t is string => t !== null);
     message = `${station?.name ?? ''}に到着しました。${
@@ -264,7 +272,11 @@ export function ActionDock({
       >
         <Icon name="building" size={15} />
         この駅の物件 {propertiesHere.length}件
-        {buyable.length > 0 && <span className="chip-count">未所有 {buyable.length}</span>}
+        {purchasable.length > 0 ? (
+          <span className="chip-count">買える {purchasable.length}</span>
+        ) : unowned.length > 0 ? (
+          <span className="chip-count chip-count--muted">未所有 {unowned.length}</span>
+        ) : null}
       </button>,
     );
   }
@@ -273,6 +285,20 @@ export function ActionDock({
       <button key="shop" type="button" className="button-chip" onClick={() => onOpenTab('items')}>
         <Icon name="bag" size={15} />
         ショップを開く
+      </button>,
+    );
+  }
+  if (pendingTrade && phase !== 'rolling' && phase !== 'moving') {
+    chips.push(
+      <button
+        key="trade"
+        type="button"
+        className="button-chip button-chip--alert"
+        onClick={() => onOpenTab('trade')}
+        title={`${pendingTrade.fromName}から${pendingTrade.toName}への取引の提案。${pendingTrade.toName}が受諾か拒否を選びます`}
+      >
+        <Icon name="exchange" size={15} />
+        取引の提案 {pendingTrade.fromName}→{pendingTrade.toName}
       </button>,
     );
   }

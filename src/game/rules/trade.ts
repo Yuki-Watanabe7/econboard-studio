@@ -19,24 +19,32 @@ function playerOwnsAll(state: GameState, playerId: PlayerId, propertyIds: Proper
   );
 }
 
-/** トレードオファーを作成し pending 状態にする(同時に有効なのは1件のみ) */
-export function createTradeOffer(state: GameState, input: TradeOfferInput): RuleResult {
+/**
+ * トレードオファーを作れるかの検査。作れないときは理由を返す(作れるなら null)。
+ * createTradeOffer と、画面が提案前に理由を示す判定(turnActions.ts)の両方が使う。
+ */
+export function validateTradeOffer(state: GameState, input: TradeOfferInput): string | null {
   const from = findPlayer(state, input.fromPlayerId);
   const to = findPlayer(state, input.toPlayerId);
   if (!from || !to) {
-    return { ok: false, reason: '存在しないプレイヤーが指定されている' };
+    return '存在しないプレイヤーが指定されている';
   }
   if (from.id === to.id) {
-    return { ok: false, reason: '自分自身とは取引できない' };
+    return '自分自身とは取引できない';
   }
   if (from.status.bankrupt || to.status.bankrupt) {
-    return { ok: false, reason: '破産したプレイヤーはトレードに参加できない' };
+    return '破産したプレイヤーはトレードに参加できない';
   }
   if (state.pendingTradeOffer && state.pendingTradeOffer.status === 'pending') {
-    return { ok: false, reason: '未解決のトレードオファーがすでに存在する' };
+    return '未解決のトレードオファーがすでに存在する';
   }
-  if (input.offeredCash < 0 || input.requestedCash < 0) {
-    return { ok: false, reason: '現金額は0以上でなければならない' };
+  if (
+    !Number.isInteger(input.offeredCash) ||
+    !Number.isInteger(input.requestedCash) ||
+    input.offeredCash < 0 ||
+    input.requestedCash < 0
+  ) {
+    return '現金額は0以上の整数でなければならない';
   }
   const hasContent =
     input.offeredCash > 0 ||
@@ -44,17 +52,28 @@ export function createTradeOffer(state: GameState, input: TradeOfferInput): Rule
     input.offeredPropertyIds.length > 0 ||
     input.requestedPropertyIds.length > 0;
   if (!hasContent) {
-    return { ok: false, reason: '空のオファーは作成できない' };
+    return '空のオファーは作成できない';
   }
   if (!playerOwnsAll(state, from.id, input.offeredPropertyIds)) {
-    return { ok: false, reason: '提示した物件の中に自分が所有していないものがある' };
+    return '提示した物件の中に自分が所有していないものがある';
   }
   if (!playerOwnsAll(state, to.id, input.requestedPropertyIds)) {
-    return { ok: false, reason: '要求した物件の中に相手が所有していないものがある' };
+    return '要求した物件の中に相手が所有していないものがある';
   }
   if (from.cash < input.offeredCash) {
-    return { ok: false, reason: '提示額が所持金を超えている' };
+    return '提示額が所持金を超えている';
   }
+  return null;
+}
+
+/** トレードオファーを作成し pending 状態にする(同時に有効なのは1件のみ) */
+export function createTradeOffer(state: GameState, input: TradeOfferInput): RuleResult {
+  const invalid = validateTradeOffer(state, input);
+  if (invalid !== null) {
+    return { ok: false, reason: invalid };
+  }
+  const from = findPlayer(state, input.fromPlayerId)!;
+  const to = findPlayer(state, input.toPlayerId)!;
 
   const offer: TradeOffer = {
     id: `trade-${state.nextTradeOfferId}`,
@@ -83,35 +102,50 @@ export function createTradeOffer(state: GameState, input: TradeOfferInput): Rule
   return { ok: true, state: next };
 }
 
-/** オファーを受諾し、現金と物件所有権を交換する */
-export function acceptTradeOffer(state: GameState, offerId: string): RuleResult {
+/**
+ * オファーを受諾できるかの検査。できないときは理由を返す(できるなら null)。
+ * 提案の後に所持金や物件の持ち主が変わると、受諾できなくなることがある。
+ */
+export function validateTradeAcceptance(state: GameState, offerId: string): string | null {
   const offer = state.pendingTradeOffer;
   if (!offer || offer.id !== offerId || offer.status !== 'pending') {
-    return { ok: false, reason: '対象のオファーが存在しないか、すでに解決済み' };
+    return '対象のオファーが存在しないか、すでに解決済み';
   }
   if (offer.expiresOnTurn < state.turnNumber) {
-    return { ok: false, reason: 'オファーは期限切れになっている' };
+    return 'オファーは期限切れになっている';
   }
   const from = findPlayer(state, offer.fromPlayerId);
   const to = findPlayer(state, offer.toPlayerId);
   if (!from || !to) {
-    return { ok: false, reason: '取引相手が存在しない' };
+    return '取引相手が存在しない';
   }
   if (from.status.bankrupt || to.status.bankrupt) {
-    return { ok: false, reason: '破産したプレイヤーはトレードに参加できない' };
+    return '破産したプレイヤーはトレードに参加できない';
   }
   if (from.cash < offer.offeredCash) {
-    return { ok: false, reason: '提案者の現金が不足している' };
+    return '提案者の現金が不足している';
   }
   if (to.cash < offer.requestedCash) {
-    return { ok: false, reason: '受諾側の現金が不足している' };
+    return '受諾側の現金が不足している';
   }
   if (!playerOwnsAll(state, from.id, offer.offeredPropertyIds)) {
-    return { ok: false, reason: '提示物件の所有状況が変わっている' };
+    return '提示物件の所有状況が変わっている';
   }
   if (!playerOwnsAll(state, to.id, offer.requestedPropertyIds)) {
-    return { ok: false, reason: '要求物件の所有状況が変わっている' };
+    return '要求物件の所有状況が変わっている';
   }
+  return null;
+}
+
+/** オファーを受諾し、現金と物件所有権を交換する */
+export function acceptTradeOffer(state: GameState, offerId: string): RuleResult {
+  const invalid = validateTradeAcceptance(state, offerId);
+  if (invalid !== null) {
+    return { ok: false, reason: invalid };
+  }
+  const offer = state.pendingTradeOffer!;
+  const from = findPlayer(state, offer.fromPlayerId)!;
+  const to = findPlayer(state, offer.toPlayerId)!;
 
   let next = updatePlayer(state, from.id, (p) => ({
     ...p,

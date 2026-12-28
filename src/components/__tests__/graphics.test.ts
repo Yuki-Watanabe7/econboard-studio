@@ -5,7 +5,8 @@ import { giveProperty } from '../../game/__tests__/testUtils';
 import { createInitialState } from '../../game/initialState';
 import { declareBankruptcy } from '../../game/rules/bankruptcy';
 import { finalizeGame } from '../../game/rules/settlement';
-import { shopOffers } from '../../game/sampleData';
+import { getPropertyActions, getShopActions, getTurnActions } from '../../game/rules/turnActions';
+import { sampleItems, shopOffers } from '../../game/sampleData';
 import type { GameState } from '../../game/types';
 import { pieceStyle } from '../art/pieces';
 import { GameBoard, type GameBoardProps } from '../GameBoard';
@@ -131,7 +132,13 @@ describe('パネルの物件・アイテムの絵柄', () => {
     const dataCenter = G.properties.find((p) => p.stationId === 'M18' && p.category === 'tech')!;
     G = giveProperty(G, '1', dataCenter.id);
     const html = renderToStaticMarkup(
-      createElement(PropertyList, { G, currentPlayerId: '0', canBuy: true, onBuy: vi.fn() }),
+      createElement(PropertyList, {
+        G,
+        currentPlayerId: '0',
+        actions: getPropertyActions(G),
+        economicEvents: [],
+        onBuy: vi.fn(),
+      }),
     );
     expect(html).toContain('aria-label="テック(電波の出るオフィスビル)"');
     expect(html).toContain('aria-label="飲食(湯気の立つどんぶり)"');
@@ -140,13 +147,18 @@ describe('パネルの物件・アイテムの絵柄', () => {
     expect(html).toMatch(
       /class="player-tag"[^>]*><svg class="piece-icon[^"]*"[^>]*>.*?piece--commuter/,
     );
-    expect(html).toContain('プレイヤー2 所有</span>');
+    expect(html).toContain('プレイヤー2 の物件</span>');
   });
 
   it('所持アイテムとショップの品はカードの絵札で表示する', () => {
     const G = createInitialState(2, { scenarioId: 'tokyo-subway' });
     const items = renderToStaticMarkup(
-      createElement(ItemPanel, { G, currentPlayerId: '0', onUseItem: vi.fn() }),
+      createElement(ItemPanel, {
+        G,
+        currentPlayerId: '0',
+        items: getTurnActions(G, sampleItems).items,
+        onUseItem: vi.fn(),
+      }),
     );
     expect(items).toContain('aria-label="臨時収入の書類(書類と硬貨)"');
     expect(items).toContain('aria-label="ダブルダイス(サイコロ2個)"');
@@ -158,7 +170,12 @@ describe('パネルの物件・アイテムの絵柄', () => {
       players: G.players.map((p) => (p.id === '0' ? { ...p, currentStationId: shop.id } : p)),
     };
     const html = renderToStaticMarkup(
-      createElement(ShopPanel, { G: atShop, currentPlayerId: '0', onBuy: vi.fn() }),
+      createElement(ShopPanel, {
+        G: atShop,
+        currentPlayerId: '0',
+        shop: getShopActions(atShop, sampleItems, shopOffers),
+        onBuy: vi.fn(),
+      }),
     );
     expect(count(html, /class="art-tile art-tile--card/g)).toBe(shopOffers.length);
     expect(html).toContain('aria-label="トリプルダイス(サイコロ3個)"');

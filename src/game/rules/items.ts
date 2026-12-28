@@ -40,6 +40,11 @@ const TIMING_BY_TURN_STAGE: Record<TurnStage, ItemUsageTiming> = {
   arrived: 'afterArrival',
 };
 
+/** 手番の状態に対応する使用タイミング(画面が「今はどのタイミングか」を示すのにも使う) */
+export function itemTimingOf(turnStage: TurnStage): ItemUsageTiming {
+  return TIMING_BY_TURN_STAGE[turnStage];
+}
+
 /** アイテムが現在の手番状態で使用可能か */
 export function isItemUsableNow(definition: ItemDefinition, turnStage: TurnStage): boolean {
   return definition.usableTimings.includes(TIMING_BY_TURN_STAGE[turnStage]);

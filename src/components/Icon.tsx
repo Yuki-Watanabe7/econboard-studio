@@ -124,6 +124,14 @@ const PATHS = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  chart: (
+    <>
+      <path d="M3.5 20.5h17" />
+      <path d="M6 20.5v-6h3v6M10.5 20.5V8h3v12.5M15 20.5v-9h3v9" />
+      <path d="M5 9.5 10 5l4 2.5 5.5-4" />
+    </>
+  ),
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   fit: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,

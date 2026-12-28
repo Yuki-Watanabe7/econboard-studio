@@ -2,11 +2,19 @@ import { useMemo, useState } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import { getGameScenario } from '../game/scenarios';
 import { findMovePath, findMovePaths } from '../game/rules/movement';
+import { buildHoldings } from '../game/rules/holdings';
 import { countRemainingMonths } from '../game/rules/settlement';
-import { getTurnActions } from '../game/rules/turnActions';
-import { sampleItems } from '../game/sampleData';
-import type { GameState, StationId } from '../game/types';
+import {
+  getPropertyActions,
+  getShopActions,
+  getTradeActions,
+  getTurnActions,
+} from '../game/rules/turnActions';
+import { sampleItems, shopOffers } from '../game/sampleData';
+import type { GameState, PlayerId, StationId } from '../game/types';
 import { ActionDock } from './ActionDock';
+import { HoldingsPanel } from './assets/HoldingsPanel';
+import { StationProperties } from './assets/StationProperties';
 import { DebugPanel } from './DebugPanel';
 import { GameHeader } from './GameHeader';
 import { GameLog } from './GameLog';
@@ -58,7 +66,7 @@ export interface GameBoardProps extends BoardProps<GameState> {
 
 /**
  * メイン画面。マップを主役に置き、常に必要な情報(年月・目的地・各プレイヤー・手番の操作)だけを
- * 上下の帯に出す。物件・アイテム・トレード・ログは右のパネルで必要なときに開く。
+ * 上下の帯に出す。物件・資産・アイテム・トレード・ログは右のパネルで必要なときに開く。
  * boardgame.io の Client から G / ctx / moves を受け取って各部品に配り、状態の解釈・変更はゲーム層に委ねる。
  *
  * 手番の演出(サイコロが転がる・駒が経路を進む・手番の切り替えを知らせる)は画面だけの状態で、
@@ -73,6 +81,10 @@ export interface GameBoardProps extends BoardProps<GameState> {
  * ルールの解決順で1行ずつ見せる(components/results/)。帯は画面に見せている状態の変化から作るため、
  * 到着の結果は駒が着いてから出る。次の目的地の行を見せるまでは、ヘッダー・盤面の目的地は到着した駅のままにする。
  * 帯は操作を妨げず、見逃した結果はログで確かめられる。ゲームが終わったら、帯を見せ終えてから結果のダイアログを開く。
+ *
+ * 物件購入・ショップ・取引の可否と理由は rules/turnActions.ts、保有資産と物件の査定は rules/holdings.ts から得て、
+ * 画面に見せている状態(移動中は移動前の状態)で計算する。購入・ショップ・取引の操作も連打防止を通す。
+ * 資産パネルを開いている間は、見ているプレイヤーの物件がある駅を盤面で輪で囲む。
  */
 export function GameBoard({
   G,
@@ -93,6 +105,11 @@ export function GameBoard({
   const [selectedStationId, setSelectedStationId] = useState<StationId | null>(null);
   /** 盤面・移動先パネルで指している候補(経路の下見に使う。選ぶとは別) */
   const [hoveredStationId, setHoveredStationId] = useState<StationId | null>(null);
+  /** 「資産」パネルで保有物件を見ているプレイヤー(選んだ手番の間だけ。ほかは手番のプレイヤー) */
+  const [holdingsView, setHoldingsView] = useState<{
+    playerId: PlayerId;
+    turnNumber: number;
+  } | null>(null);
   const [motionLevel, setMotionLevel] = useMotionLevel();
 
   const currentPlayerId = ctx.currentPlayer;
@@ -148,6 +165,29 @@ export function GameBoard({
   const propertiesHere = shown.properties.filter((p) => p.stationId === currentStation?.id);
   const atShop =
     !shown.gameOver && shown.turnStage === 'arrived' && currentStation?.stationType === 'shop';
+
+  // --- 物件・資産・ショップ・トレード(画面に見せている状態で判定し、駒が着くまでは到着後の操作を出さない) ---
+  const propertyActions = getPropertyActions(shown);
+  const shopActions = getShopActions(shown, sampleItems, shopOffers);
+  const tradeActions = getTradeActions(shown);
+  const holdings = useMemo(() => buildHoldings(shown), [shown]);
+  const playerNamesKey = shown.players.map((p) => p.name).join('\n');
+  const playerNames = useMemo(
+    () => new Map(shown.players.map((p) => [p.id, p.name])),
+    // 名前が変わったときだけ作り直す(所持金の変化で盤面の駅を描き直さないため)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [playerNamesKey],
+  );
+  const holdingsPlayerId =
+    holdingsView && holdingsView.turnNumber === shown.turnNumber
+      ? holdingsView.playerId
+      : currentPlayerId;
+  const openHoldings = (playerId: PlayerId) => {
+    setHoldingsView({ playerId, turnNumber: shown.turnNumber });
+    setSideTab('assets');
+  };
+  const showStation = (stationId: StationId) =>
+    setFocusRequest({ stationId, nonce: (focusRequest?.nonce ?? 0) + 1 });
   // --- 手番の段階と演出 ---
   const timing = rollTiming(motionLevel, Math.max(1, G.lastDiceRolls.length));
   const dice = useDiceRoll(G.diceRollCount, timing.totalMs);
@@ -236,6 +276,8 @@ export function GameBoard({
     if (selectedCandidate) act(() => moves.moveTo(selectedCandidate));
   };
   const triggerItem = (instanceId: string) => act(() => moves.useItem(instanceId));
+  /** 移動の演出の間は、画面に見せている(移動前の)状態でアイテムの可否を示す */
+  const shownItems = travel ? getTurnActions(shown, sampleItems).items : actions.items;
   const rerollItems =
     phase === 'choose'
       ? actions.items.filter(
@@ -255,19 +297,21 @@ export function GameBoard({
     }
   };
 
+  // タブの印: 件数と、今できることがあるか(物件を買える・ショップで買える・取引の提案が届いている)
   const badges: Partial<Record<SideTab, { text: string; alert?: boolean }>> = {};
   if (propertiesHere.length > 0) {
     badges.property = {
       text: String(propertiesHere.length),
-      alert: phase === 'arrived' && propertiesHere.some((p) => p.ownerPlayerId === null),
+      alert: propertyActions.properties.some((p) => p.availability.available),
     };
   }
+  const canShop = !!shopActions?.offers.some((o) => o.availability.available);
   if (currentPlayer && currentPlayer.inventory.length > 0) {
-    badges.items = { text: String(currentPlayer.inventory.length), alert: atShop };
+    badges.items = { text: String(currentPlayer.inventory.length), alert: canShop };
   } else if (atShop) {
-    badges.items = { text: '店', alert: true };
+    badges.items = { text: '店', alert: canShop };
   }
-  if (shown.pendingTradeOffer) badges.trade = { text: '!', alert: true };
+  if (tradeActions.pending) badges.trade = { text: '!', alert: true };
   if (choosing)
     badges.move = { text: String(G.reachableStationIds.length), alert: !selectedCandidate };
 
@@ -318,6 +362,11 @@ export function GameBoard({
             routePreview={routePreview}
             travel={travel}
             highlights={highlights}
+            ownerHighlightId={sideTab === 'assets' ? holdingsPlayerId : null}
+            playerNames={playerNames}
+            renderStationDetails={(stationId) => (
+              <StationProperties G={shown} stationId={stationId} onShowHoldings={openHoldings} />
+            )}
           />
           <div className="board-notices">
             <ResultFeed
@@ -396,8 +445,22 @@ export function GameBoard({
             <PropertyList
               G={shown}
               currentPlayerId={currentPlayerId}
-              canBuy={phase === 'arrived' && !currentPlayer?.status.bankrupt}
+              actions={propertyActions}
+              economicEvents={scenario.economicEvents}
+              locked={lock.locked}
               onBuy={(propertyId) => act(() => moves.buyProperty(propertyId))}
+              onShowHoldings={openHoldings}
+            />
+          )}
+          {sideTab === 'assets' && (
+            <HoldingsPanel
+              G={shown}
+              holdings={holdings}
+              currentPlayerId={currentPlayerId}
+              selectedPlayerId={holdingsPlayerId}
+              onSelectPlayer={openHoldings}
+              onShowStation={showStation}
+              economicEvents={scenario.economicEvents}
             />
           )}
           {sideTab === 'items' && (
@@ -405,28 +468,34 @@ export function GameBoard({
               <ShopPanel
                 G={shown}
                 currentPlayerId={currentPlayerId}
+                shop={shopActions}
+                locked={lock.locked}
                 onBuy={(itemId) => act(() => moves.buyShopItem(itemId))}
               />
               <ItemPanel
                 G={shown}
                 currentPlayerId={currentPlayerId}
+                items={shownItems}
                 onUseItem={triggerItem}
                 disabled={phase === 'rolling' || phase === 'moving'}
+                locked={lock.locked}
               />
             </>
           )}
           {sideTab === 'trade' &&
-            (shown.gameOver ? (
-              <p className="muted">ゲーム終了後はトレードできない</p>
-            ) : phase === 'moving' ? (
+            (phase === 'moving' ? (
               <p className="muted">移動中はトレードできません。到着するとまた使えます。</p>
             ) : (
               <TradePanel
-                G={G}
+                G={shown}
                 currentPlayerId={currentPlayerId}
-                onCreateOffer={(input) => moves.createTradeOffer(input)}
-                onAccept={(offerId) => moves.acceptTradeOffer(offerId)}
-                onReject={(offerId) => moves.rejectTradeOffer(offerId)}
+                trade={tradeActions}
+                holdings={holdings}
+                economicEvents={scenario.economicEvents}
+                locked={lock.locked}
+                onCreateOffer={(input) => act(() => moves.createTradeOffer(input))}
+                onAccept={(offerId) => act(() => moves.acceptTradeOffer(offerId))}
+                onReject={(offerId) => act(() => moves.rejectTradeOffer(offerId))}
               />
             ))}
           {sideTab === 'log' && <GameLog logs={shownLogs} />}
@@ -439,12 +508,22 @@ export function GameBoard({
           currentPlayerId={currentPlayerId}
           changes={latestPanel?.changes}
           changeKey={latestPanel?.key}
+          onOpenHoldings={openHoldings}
         />
         <ActionDock
           G={shown}
           currentPlayerId={currentPlayerId}
           phase={phase}
           actions={actions}
+          propertyActions={propertyActions}
+          pendingTrade={
+            tradeActions.pending
+              ? {
+                  fromName: playerNames.get(tradeActions.pending.offer.fromPlayerId) ?? '',
+                  toName: playerNames.get(tradeActions.pending.offer.toPlayerId) ?? '',
+                }
+              : undefined
+          }
           rollTiming={timing}
           travel={
             travel
