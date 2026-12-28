@@ -1079,6 +1079,132 @@ input {
   }
 }
 
+/* 移動中の駒は弾ませず、線路の上を滑らせる */
+.map-piece--traveling .map-piece-body {
+  animation: none;
+}
+
+.travel-bubble rect {
+  fill: var(--map-ink);
+  stroke: #ffffff;
+  stroke-width: 1.4;
+}
+
+.travel-bubble text {
+  fill: #ffffff;
+  font-size: 9px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- 移動の経路(components/TravelRoute.tsx)。候補を指す・選ぶと下見、移動中は残りの経路 --- */
+.travel-route,
+.travel-stops,
+.arrival-flash {
+  pointer-events: none;
+}
+
+.travel-route polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.travel-route-casing {
+  stroke: #ffffff;
+  stroke-opacity: 0.9;
+  stroke-width: calc(16px * var(--route-k, 1));
+}
+
+.travel-route-line {
+  stroke: var(--travel-color);
+  stroke-width: calc(9px * var(--route-k, 1));
+}
+
+/* 進む向きに流れる点(演出なし・視差効果を減らす設定では止め、矢印だけで向きを示す) */
+.travel-route-flow {
+  stroke: #ffffff;
+  stroke-width: calc(3px * var(--route-k, 1));
+  stroke-dasharray: 0.1 14;
+  animation: travel-flow 0.7s linear infinite;
+}
+
+@keyframes travel-flow {
+  to {
+    stroke-dashoffset: -14.1;
+  }
+}
+
+.travel-route-chevron {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.travel-route--tentative .travel-route-casing {
+  stroke-opacity: 0.6;
+}
+
+.travel-route--tentative .travel-route-line {
+  stroke-opacity: 0.6;
+}
+
+.travel-route-passed {
+  stroke: var(--travel-color);
+  stroke-opacity: 0.35;
+  stroke-width: calc(5px * var(--route-k, 1));
+  stroke-dasharray: 1 8;
+}
+
+.travel-stop rect {
+  fill: #ffffff;
+  stroke: var(--travel-color);
+  stroke-width: 2;
+}
+
+.travel-stop text {
+  fill: var(--map-ink);
+  font-size: 9.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.travel-stop--goal rect {
+  fill: var(--travel-color);
+  stroke: #ffffff;
+}
+
+.travel-stop--goal text {
+  fill: #ffffff;
+  font-size: 10.5px;
+}
+
+.travel-stop.is-passed {
+  opacity: 0.35;
+}
+
+.arrival-flash-ring {
+  fill: none;
+  stroke: var(--travel-color);
+  stroke-width: 4;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: arrival-flash 1s ease-out forwards;
+}
+
+@keyframes arrival-flash {
+  from {
+    opacity: 0.95;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
 /* 駅マークの業種の絵柄と、物件の所有状況の玉 */
 .station-category {
   color: var(--map-ink);
@@ -1734,6 +1860,48 @@ input {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* 選んだ候補までの経路(同じ路線で進む区間ごと) */
+.route-summary {
+  display: grid;
+  gap: 4px;
+}
+
+.route-summary-count {
+  font-weight: 700;
+}
+
+.route-legs {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-leg {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.route-leg .line-chip {
+  flex: none;
+}
+
+.route-leg-walk {
+  flex: none;
+  padding: 0 5px;
+  border: 1px dashed var(--text-muted);
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.route-leg-stations {
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 
 .arrival-subhead {
@@ -2598,6 +2766,41 @@ input {
   margin-top: 1px;
 }
 
+/* 移動の進み具合: 1駅を1つの目盛りで示す */
+.travel-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.travel-meter-track {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+  max-width: 260px;
+}
+
+.travel-meter-track span {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ink-600);
+  transition: background-color 0.12s;
+}
+
+.travel-meter-track span.is-done {
+  background: var(--player-color, var(--gold));
+}
+
+.travel-meter-label {
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .action-dock-context .button-chip {
   padding: 2px 9px;
   font-size: 0.76rem;
@@ -3002,7 +3205,8 @@ input {
 
 .game-screen[data-motion='off'] .dice-result-settled,
 .game-screen[data-motion='off'] .dice-result-pending,
-.game-screen[data-motion='off'] .is-arming::after {
+.game-screen[data-motion='off'] .is-arming::after,
+.game-screen[data-motion='off'] .travel-route-flow {
   animation: none;
 }
 
@@ -3317,7 +3521,13 @@ input {
   .station-halo,
   .station-selected-outer,
   .skyline-beacon,
-  .map-piece--active .map-piece-body {
+  .map-piece--active .map-piece-body,
+  .travel-route-flow,
+  .arrival-flash-ring {
     animation: none;
+  }
+
+  .arrival-flash-ring {
+    opacity: 0;
   }
 }

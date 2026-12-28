@@ -1,18 +1,22 @@
 /**
- * 手番の演出(サイコロ・手番の切り替え)の長さと、サイコロの向きの計算。
+ * 手番の演出(サイコロ・手番の切り替え)の長さと、サイコロの向きの計算(移動の演出は turn/travel.ts)。
  *
  * どれも表示だけのための純粋関数で、出目は常にゲーム層が決めた値(GameState.lastDiceRolls)を使う。
  * 転がる途中の向きは出目と何個目かから決まった計算で求め、乱数は一切使わない
  * (ゲームの乱数を消費せず、同じ出目なら同じ動きになる)。
  */
 
-/** 演出の量。full=標準、short=短め、off=なし(出目をすぐに表示する) */
+/** 演出の量。full=標準、short=短め、off=なし(出目をすぐに表示し、駒もすぐ到着させる) */
 export type MotionLevel = 'full' | 'short' | 'off';
 
 export const MOTION_LEVELS: { id: MotionLevel; label: string; description: string }[] = [
-  { id: 'full', label: '標準', description: 'サイコロが転がり、手番の切り替えを大きく知らせる' },
-  { id: 'short', label: '短め', description: '演出の時間を半分ほどにする' },
-  { id: 'off', label: 'なし', description: '出目をすぐに表示し、動きを出さない' },
+  {
+    id: 'full',
+    label: '標準',
+    description: 'サイコロが転がり、駒が駅を順に進み、手番の切り替えを大きく知らせる',
+  },
+  { id: 'short', label: '短め', description: 'サイコロと移動の演出の時間を半分ほどにする' },
+  { id: 'off', label: 'なし', description: '出目をすぐに表示し、駒もすぐ到着させる' },
 ];
 
 /** 保存してある演出の設定を読む。未設定なら OS の「視差効果を減らす」に合わせる */

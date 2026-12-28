@@ -23,6 +23,8 @@ interface ActionDockProps {
   actions: TurnActions;
   /** サイコロの演出の長さ(転がっている最中の表示に使う) */
   rollTiming: RollTiming;
+  /** 移動の演出の最中の進み具合(phase が moving のときに渡す) */
+  travel?: { toStationName: string; steps: number; step: number };
   /** 段階が替わった直後など、連打を防ぐために主な操作を受け付けない間は true */
   locked?: boolean;
   /** 移動先として選んでいる候補の駅名(未選択なら undefined) */
@@ -30,6 +32,8 @@ interface ActionDockProps {
   onRoll: () => void;
   onUseItem: (instanceId: string) => void;
   onSkipRoll: () => void;
+  /** 移動の演出をやめて、すぐに到着させる */
+  onSkipTravel?: () => void;
   /** 選んでいる候補への移動を確定する */
   onConfirmMove: () => void;
   onEndTurn: () => void;
@@ -74,11 +78,13 @@ export function ActionDock({
   phase,
   actions,
   rollTiming,
+  travel,
   locked = false,
   selectedStationName,
   onRoll,
   onUseItem,
   onSkipRoll,
+  onSkipTravel,
   onConfirmMove,
   onEndTurn,
   onOpenTab,
@@ -125,6 +131,9 @@ export function ActionDock({
     message = selectedStationName
       ? `${selectedStationName}を選んでいます。よければ「移動する」で確定します。`
       : `出目 ${G.lastDiceRoll ?? 0} で行ける駅は ${G.reachableStationIds.length}駅です。`;
+  } else if (phase === 'moving') {
+    // 残りの駅数は進み具合の表示に出す(読み上げが1駅ごとに繰り返されないよう、案内文には入れない)
+    message = `${travel?.toStationName ?? '行き先'}へ移動しています。途中の駅では何も起きません。`;
   } else {
     const todo = [
       buyable.length > 0 ? '物件を買う' : null,
@@ -169,6 +178,23 @@ export function ActionDock({
       },
       endTurnButton,
     ];
+  } else if (phase === 'moving') {
+    buttons = [
+      {
+        slot: 'main',
+        label: 'スキップ',
+        icon: 'chevronRight',
+        iconAfter: true,
+        onClick: () => onSkipTravel?.(),
+        availability: { available: true },
+        quiet: true,
+      },
+      // 到着は決まっているが、駒が着くまでは到着後の操作(ターン終了)を受け付けない
+      {
+        ...endTurnButton,
+        availability: { available: false, reason: '到着してから、ターンを終了できます' },
+      },
+    ];
   } else if (phase === 'choose') {
     buttons = [
       {
@@ -192,9 +218,11 @@ export function ActionDock({
   const hint =
     phase === 'rolling'
       ? 'サイコロの皿か「スキップ」を押すと、すぐに出目を確定します'
-      : blocked && !blocked.availability.available
-        ? blocked.availability.reason
-        : undefined;
+      : phase === 'moving'
+        ? '「スキップ」を押すと、すぐに到着します'
+        : blocked && !blocked.availability.available
+          ? blocked.availability.reason
+          : undefined;
 
   // --- その場でできる操作(アイテム・パネルへの移動) ---
   const chips: ReactNode[] = [];
@@ -244,7 +272,7 @@ export function ActionDock({
       </button>,
     );
   }
-  if (phase !== 'rolling') {
+  if (phase !== 'rolling' && phase !== 'moving') {
     chips.push(...usableItems.map(itemChip));
     if (unusableCount > 0) {
       chips.push(
@@ -299,6 +327,7 @@ export function ActionDock({
             <span className="visually-hidden">{player?.name} の手番。</span>
             {message}
           </p>
+          {phase === 'moving' && travel && <TravelMeter {...travel} />}
           {hint && (
             <p className="action-dock-hint">
               <Icon name="info" size={13} />
@@ -337,5 +366,30 @@ export function ActionDock({
         </div>
       </div>
     </section>
+  );
+}
+
+/** 移動の進み具合(1駅を1つの目盛りで示し、残りの駅数を添える) */
+function TravelMeter({ steps, step }: { steps: number; step: number }) {
+  const remaining = Math.max(0, steps - step);
+  return (
+    <div className="travel-meter">
+      <span
+        className="travel-meter-track"
+        role="progressbar"
+        aria-label="移動の進み具合"
+        aria-valuemin={0}
+        aria-valuemax={steps}
+        aria-valuenow={step}
+        aria-valuetext={`${steps}駅のうち${step}駅進んだ`}
+      >
+        {Array.from({ length: steps }, (_, i) => (
+          <span key={i} className={i < step ? 'is-done' : undefined} />
+        ))}
+      </span>
+      <span className="travel-meter-label" aria-hidden="true">
+        {remaining > 0 ? `あと${remaining}駅` : '到着'}
+      </span>
+    </div>
   );
 }

@@ -58,6 +58,8 @@ interface StationViewProps {
   description: string;
   onSelect?: (stationId: string) => void;
   onFocusCandidate?: (stationId: string, event: FocusEvent) => void;
+  /** 移動候補を指したとき・指すのをやめたとき(null)。経路の下見に使う */
+  onHover?: (stationId: string | null) => void;
 }
 
 /**
@@ -80,6 +82,7 @@ export function StationView({
   description,
   onSelect,
   onFocusCandidate,
+  onHover,
 }: StationViewProps) {
   const { x, y } = station.position;
   const kind = markerKind(station);
@@ -114,6 +117,8 @@ export function StationView({
       aria-label={interactive ? `移動候補 ${station.name}(${description})` : undefined}
       onKeyDown={interactive ? handleKeyDown : undefined}
       onFocus={interactive ? (event) => onFocusCandidate?.(station.id, event) : undefined}
+      onPointerEnter={interactive && onHover ? () => onHover(station.id) : undefined}
+      onPointerLeave={interactive && onHover ? () => onHover(null) : undefined}
     >
       <title>{`${station.name}(${description})`}</title>
       <g transform={markScale === 1 ? undefined : `scale(${markScale})`}>

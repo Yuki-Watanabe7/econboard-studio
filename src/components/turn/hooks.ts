@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { GameState, StationId } from '../../game/types';
 import { resolveMotionLevel, type MotionLevel } from './motion';
+import {
+  completedSteps,
+  travelKey,
+  travelProgress,
+  type TravelMove,
+  type TravelTiming,
+} from './travel';
 
 /**
  * 手番の演出と操作の受け付けを扱うフック。どれも画面の表示だけを変え、ゲームの状態には触れない。
@@ -124,4 +132,68 @@ export function useInputLock(
     action();
   }, []);
   return { locked: lockToken !== null, run };
+}
+
+/** 進行中の移動の演出 */
+export interface ActiveTravel extends TravelMove {
+  /** 演出の目印(駒・カメラの演出を始め直すきっかけ。turn/travel.ts の travelKey) */
+  key: string;
+  /** 出発駅から到着駅までの駅の並び(長さは歩数 + 1) */
+  path: StationId[];
+  timing: TravelTiming;
+  /** 移動する前の状態。駒が着くまでは画面にこちらを見せ、到着の効果(所持金・ログ・目的地の変化)を先に見せない */
+  before: GameState;
+  /** 移動した後の状態(moveTo の結果)。ゲームの状態がこれ以外に変わったら、演出をやめて画面を合わせる */
+  after: GameState;
+}
+
+/** ゲームの状態の変化を移動の演出にする(移動でなければ、または演出しないなら null) */
+export type TravelPlanner = (
+  before: GameState,
+  after: GameState,
+) => Omit<ActiveTravel, 'key' | 'before' | 'after'> | null;
+
+/**
+ * 移動の演出の状態。ゲームの状態(G)が変わるたびに直前の状態と比べ、行き先へ移動したところなら
+ * timing.totalMs の間だけ演出を続ける。step は着いた駅の数(残りの表示に使う)。
+ * - 画面を開いた時点の状態からは演出を始めない(再表示で移動をやり直さない)
+ * - 演出の最中にゲームの状態がほかの変化をしたら(別の操作・ゲームの作り直しなど)すぐにやめ、画面を状態に合わせる
+ * - skip ですぐに到着させる。ゲームの状態は moveTo の時点で確定しているため、やめても状態は変わらない
+ * 画面を閉じたとき(セットアップへ戻る・もう一度遊ぶ)はタイマーと描画の予約をすべて解放する。
+ */
+export function useTravel(
+  G: GameState,
+  plan: TravelPlanner,
+): { travel: ActiveTravel | null; step: number; skip: () => void } {
+  const [prevG, setPrevG] = useState(G);
+  const [travel, setTravel] = useState<ActiveTravel | null>(null);
+  const [step, setStep] = useState(0);
+  let current = travel;
+  if (prevG !== G) {
+    const planned = plan(prevG, G);
+    current = planned ? { ...planned, key: travelKey(G), before: prevG, after: G } : null;
+    setPrevG(G);
+    setTravel(current);
+    setStep(0);
+  }
+  useEffect(() => {
+    if (!travel) return;
+    const steps = travel.path.length - 1;
+    const started = performance.now();
+    let frame = 0;
+    const tick = () => {
+      const progress = travelProgress(performance.now() - started, travel.timing, steps);
+      setStep(completedSteps(progress, steps));
+      frame = progress < steps ? requestAnimationFrame(tick) : 0;
+    };
+    frame = requestAnimationFrame(tick);
+    // 終わりはタイマーで決める(タブが裏にあって描画が止まっていても、時間が来れば到着させる)
+    const end = window.setTimeout(() => setTravel(null), travel.timing.totalMs);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(end);
+    };
+  }, [travel]);
+  const skip = useCallback(() => setTravel(null), []);
+  return { travel: current, step: current === travel ? step : 0, skip };
 }
