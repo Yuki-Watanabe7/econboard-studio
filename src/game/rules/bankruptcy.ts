@@ -24,7 +24,8 @@ export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleRes
     return { ok: false, reason: `${player.name} はすでに破産している` };
   }
 
-  const releasedCount = player.ownedPropertyIds.length;
+  const releasedPropertyIds = [...player.ownedPropertyIds];
+  const releasedCount = releasedPropertyIds.length;
   let next: GameState = {
     ...state,
     properties: state.properties.map((p) =>
@@ -42,6 +43,7 @@ export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleRes
     'system',
     `${player.name} は破産した(物件${releasedCount}件を手放して脱落)`,
     playerId,
+    { kind: 'bankrupt', playerId, releasedPropertyIds },
   );
 
   // 破産者が本人だった場合、進行中のトレードは成立し得ないため破棄する
@@ -50,7 +52,11 @@ export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleRes
     (next.pendingTradeOffer.fromPlayerId === playerId ||
       next.pendingTradeOffer.toPlayerId === playerId)
   ) {
-    next = addLog(next, 'trade', '破産により進行中のトレードオファーは無効になった');
+    next = addLog(next, 'trade', '破産により進行中のトレードオファーは無効になった', undefined, {
+      kind: 'trade',
+      status: 'cancelled',
+      offer: { ...next.pendingTradeOffer, status: 'cancelled' },
+    });
     next = { ...next, pendingTradeOffer: null };
   }
 
@@ -91,6 +97,7 @@ export function chargePlayer(
     'settlement',
     `${player.name} は ${description} で ${paid}G を支払った`,
     playerId,
+    { kind: 'cash', playerId, amount: -paid, ...(paid < amount ? { unpaid: amount - paid } : {}) },
   );
   if (paid < amount) {
     next = addLog(

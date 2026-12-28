@@ -78,6 +78,8 @@ export function fluctuatePropertyPrices(state: GameState, random: () => number):
     next,
     'economy',
     `物件価格改定: 上昇 ${up}件 / 下落 ${down}件 / 横ばい ${flat}件(平均 ${formatRate(averageRate)})`,
+    undefined,
+    { kind: 'priceRevision', up, down, flat, averageRate },
   );
 
   for (const { property, newPrice, rate } of changes) {

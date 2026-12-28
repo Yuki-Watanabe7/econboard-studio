@@ -76,7 +76,13 @@ export function getTurnActions(state: GameState, itemDefinitions: ItemDefinition
 
   if (blocked) {
     const reason = unavailable(blocked);
-    return { playerId, roll: reason, move: reason, endTurn: reason, items };
+    // 到着時の支払いなどで手番の途中に破産したときも、ターン終了だけはできる
+    // (できないと次のプレイヤーへ手番が回らず、3人以上のゲームが進まなくなる)
+    const endTurn =
+      !state.gameOver && player?.status.bankrupt && state.turnStage === 'arrived'
+        ? AVAILABLE
+        : reason;
+    return { playerId, roll: reason, move: reason, endTurn, items };
   }
 
   switch (state.turnStage) {

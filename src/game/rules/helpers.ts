@@ -1,4 +1,5 @@
 import type {
+  GameLogDetail,
   GameLogType,
   GameState,
   Player,
@@ -45,11 +46,16 @@ export function updateProperty(
   };
 }
 
+/**
+ * ログを1件足す。detail は画面の結果表示に使う構造化した結果(types.ts の GameLogDetail)で、
+ * 結果を伴うログ(報酬・支払い・購入・イベントなど)に添える。
+ */
 export function addLog(
   state: GameState,
   type: GameLogType,
   message: string,
   playerId?: PlayerId,
+  detail?: GameLogDetail,
 ): GameState {
   return {
     ...state,
@@ -64,6 +70,7 @@ export function addLog(
         type,
         message,
         ...(playerId !== undefined ? { playerId } : {}),
+        ...(detail !== undefined ? { detail } : {}),
       },
     ],
   };

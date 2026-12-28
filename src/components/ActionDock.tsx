@@ -134,6 +134,9 @@ export function ActionDock({
   } else if (phase === 'moving') {
     // 残りの駅数は進み具合の表示に出す(読み上げが1駅ごとに繰り返されないよう、案内文には入れない)
     message = `${travel?.toStationName ?? '行き先'}へ移動しています。途中の駅では何も起きません。`;
+  } else if (player?.status.bankrupt) {
+    // 到着時の支払いなどで手番の途中に破産した(ターン終了だけができる)
+    message = `${player.name}は破産して脱落しました。「ターン終了」で次のプレイヤーへ進みます。`;
   } else {
     const todo = [
       buyable.length > 0 ? '物件を買う' : null,
@@ -250,7 +253,8 @@ export function ActionDock({
       </button>,
     );
   }
-  if (phase === 'arrived' && propertiesHere.length > 0) {
+  const retired = !!player?.status.bankrupt;
+  if (phase === 'arrived' && propertiesHere.length > 0 && !retired) {
     chips.push(
       <button
         key="property"
@@ -264,7 +268,7 @@ export function ActionDock({
       </button>,
     );
   }
-  if (phase === 'arrived' && atShop) {
+  if (phase === 'arrived' && atShop && !retired) {
     chips.push(
       <button key="shop" type="button" className="button-chip" onClick={() => onOpenTab('items')}>
         <Icon name="bag" size={15} />

@@ -105,6 +105,7 @@ export function acquireRandomItem(
         'item',
         `${player.name} は所持上限(${MAX_INVENTORY_SIZE}個)に達しており、アイテムを入手できなかった`,
         playerId,
+        { kind: 'itemBlocked', playerId, limit: MAX_INVENTORY_SIZE },
       ),
     };
   }
@@ -124,6 +125,7 @@ export function acquireRandomItem(
     'item',
     `${player.name} はアイテムマスで ${definition.name} を入手した`,
     playerId,
+    { kind: 'itemGained', playerId, itemId, source: 'square' },
   );
   return { ok: true, state: next };
 }
@@ -169,6 +171,7 @@ export function buyShopItem(
     'item',
     `${player.name} はショップで ${definition.name} を購入した`,
     playerId,
+    { kind: 'itemGained', playerId, itemId: offer.itemId, source: 'shop' },
   );
   return { ok: true, state: next };
 }
@@ -196,6 +199,7 @@ function applyItemEffect(
         'item',
         `${player.name} は ${definition.name} を使用し、${effect.amount.toLocaleString()}G を受け取った`,
         playerId,
+        { kind: 'itemUsed', playerId, itemId: definition.id, cash: effect.amount },
       );
       return { ok: true, state: recalculateAllNetWorth(next) };
     }
@@ -207,6 +211,7 @@ function applyItemEffect(
         'item',
         `${player.name} は ${definition.name} を使用した`,
         playerId,
+        { kind: 'itemUsed', playerId, itemId: definition.id },
       );
       return { ok: true, state: next };
     }
@@ -219,6 +224,7 @@ function applyItemEffect(
         'item',
         `${player.name} は ${definition.name} を使用した`,
         playerId,
+        { kind: 'itemUsed', playerId, itemId: definition.id },
       );
       return { ok: true, state: next };
     }

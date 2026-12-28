@@ -44,6 +44,7 @@ export function buyProperty(
     'purchase',
     `${player.name} が ${property.name} を ${property.price}G で購入した`,
     playerId,
+    { kind: 'propertyBought', playerId, propertyId, price: property.price },
   );
   return { ok: true, state: next };
 }

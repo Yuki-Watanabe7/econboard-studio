@@ -266,6 +266,62 @@ export type GameLogType =
   | 'cashEvent'
   | 'item';
 
+/**
+ * ログに添える構造化した結果。画面が「誰に何が起きたか・いくら動いたか」を、
+ * 文言を解析したりルールを再実行したりせずに示せるよう、ルールが結果を確定した時点の値を持つ。
+ * 金額はすべてそのとき実際に動いた額(G)。追加したら components/results/ の表示も併せて更新する。
+ */
+export type GameLogDetail =
+  /** 目的地に到着して報酬を得た */
+  | { kind: 'destinationReached'; playerId: PlayerId; stationId: StationId; reward: number }
+  /** 目的地が替わった(到着後の次の目的地の抽選) */
+  | { kind: 'destinationChanged'; fromStationId: StationId; toStationId: StationId }
+  /**
+   * 経済イベントが発生した。impacts は対象の物件を持っていたプレイヤーごとの件数と、
+   * 評価額の倍率による総資産の変化(収益率の倍率は次の決算に効くため総資産には出ない)
+   */
+  | {
+      kind: 'economicEvent';
+      eventId: EconomicEventId;
+      expiresAfter: { year: number; month: number } | null;
+      impacts: { playerId: PlayerId; propertyCount: number; netWorthChange: number }[];
+    }
+  /**
+   * 所持金イベントが発生した(現金の増減は続く 'cash' に記録される)。
+   * 保有物件数・総資産に比例する支払いは、計算の元にした値も持つ
+   */
+  | {
+      kind: 'cashEvent';
+      eventId: CashEventId;
+      playerId: PlayerId;
+      propertyCount?: number;
+      netWorth?: number;
+    }
+  /** 現金が増減した(amount は正で収入、負で支払い。unpaid は支払えなかった額) */
+  | { kind: 'cash'; playerId: PlayerId; amount: number; unpaid?: number }
+  /** アイテムを入手した(アイテムマス・ショップ。ショップの支払いは直前の 'cash') */
+  | { kind: 'itemGained'; playerId: PlayerId; itemId: ItemId; source: 'square' | 'shop' }
+  /** 所持上限のためアイテムを入手できなかった */
+  | { kind: 'itemBlocked'; playerId: PlayerId; limit: number }
+  /** アイテムを使った(cash は現金を受け取る効果で受け取った額) */
+  | { kind: 'itemUsed'; playerId: PlayerId; itemId: ItemId; cash?: number }
+  /** 物件を購入した */
+  | { kind: 'propertyBought'; playerId: PlayerId; propertyId: PropertyId; price: number }
+  /** トレードの提案・成立・拒否・期限切れ・無効化(offer はそのときの内容) */
+  | {
+      kind: 'trade';
+      status: 'proposed' | 'accepted' | 'rejected' | 'expired' | 'cancelled';
+      offer: TradeOffer;
+    }
+  /** 破産して脱落した */
+  | { kind: 'bankrupt'; playerId: PlayerId; releasedPropertyIds: PropertyId[] }
+  /** 年次決算で物件の年間収益を受け取った(1人1件) */
+  | { kind: 'propertyIncome'; playerId: PlayerId; amount: number; year: number }
+  /** 年次の物件価格改定(件数と平均の変動率) */
+  | { kind: 'priceRevision'; up: number; down: number; flat: number; averageRate: number }
+  /** ゲームが終了した */
+  | { kind: 'gameOver'; winnerPlayerIds: PlayerId[] };
+
 export interface GameLogEntry {
   id: number;
   turnNumber: number;
@@ -274,6 +330,8 @@ export interface GameLogEntry {
   type: GameLogType;
   message: string;
   playerId?: PlayerId;
+  /** 画面の結果表示に使う構造化した結果(結果を伴わないログにはない) */
+  detail?: GameLogDetail;
 }
 
 /** 手番内の進行状態 */

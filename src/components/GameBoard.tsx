@@ -18,6 +18,9 @@ import { MapStage, type FocusRequest } from './MapStage';
 import { MovePanel } from './MovePanel';
 import { PlayerSummary } from './PlayerSummary';
 import { PropertyList } from './PropertyList';
+import { feedHighlights, feedTiming, heldDestination, revealedLogLimit } from './results/feed';
+import { ResultFeed } from './results/ResultFeed';
+import { useResultFeed } from './results/useResultFeed';
 import { ShopPanel } from './ShopPanel';
 import { SidePanel, type SideTab } from './SidePanel';
 import { TradePanel } from './TradePanel';
@@ -65,6 +68,11 @@ export interface GameBoardProps extends BoardProps<GameState> {
  * 移動を確定すると moveTo は一度だけ送られ、到着と到着の効果はその時点で確定する。駒はその後で経路を進み、
  * 着くまでは移動前の状態を画面に見せる(所持金・ログ・目的地の変化を先に見せず、到着後の操作も受け付けない)。
  * 主な操作は段階が替わった直後に少しの間受け付けず、連打による意図しない手番送りを防ぐ(useInputLock)。
+ *
+ * 操作の結果(目的地の報酬・次の目的地・駅の効果・購入・取引・決算など)は、盤面上部の結果の帯に
+ * ルールの解決順で1行ずつ見せる(components/results/)。帯は画面に見せている状態の変化から作るため、
+ * 到着の結果は駒が着いてから出る。次の目的地の行を見せるまでは、ヘッダー・盤面の目的地は到着した駅のままにする。
+ * 帯は操作を妨げず、見逃した結果はログで確かめられる。ゲームが終わったら、帯を見せ終えてから結果のダイアログを開く。
  */
 export function GameBoard({
   G,
@@ -114,10 +122,28 @@ export function GameBoard({
   /** 画面に見せる状態。駒が着くまでは移動前の状態を見せ、着いたらゲームの状態に合わせる */
   const shown = travel ? travel.before : G;
 
-  const currentPlayer = shown.players.find((p) => p.id === currentPlayerId);
-  const destinationStation = shown.map.stations.find(
-    (s) => s.id === shown.currentDestinationStationId,
+  // --- 結果の帯 ---
+  const resultContext = useMemo(
+    () => ({
+      items: sampleItems,
+      economicEvents: scenario.economicEvents,
+      cashEvents: scenario.cashEvents,
+    }),
+    [scenario],
   );
+  const feed = useResultFeed(shown, resultContext, feedTiming(motionLevel));
+  const latestPanel = feed.panels[feed.panels.length - 1];
+  /** 次の目的地の行を見せるまでは、到着した駅を目的地として見せる */
+  const shownDestinationId = heldDestination(feed.panels) ?? shown.currentDestinationStationId;
+  const logLimit = revealedLogLimit(feed.panels);
+  const shownLogs = useMemo(
+    () => (logLimit === null ? shown.logs : shown.logs.filter((log) => log.id <= logLimit)),
+    [shown.logs, logLimit],
+  );
+  const highlights = useMemo(() => feedHighlights(feed.panels), [feed.panels]);
+
+  const currentPlayer = shown.players.find((p) => p.id === currentPlayerId);
+  const destinationStation = shown.map.stations.find((s) => s.id === shownDestinationId);
   const currentStation = shown.map.stations.find((s) => s.id === currentPlayer?.currentStationId);
   const propertiesHere = shown.properties.filter((p) => p.stationId === currentStation?.id);
   const atShop =
@@ -256,10 +282,11 @@ export function GameBoard({
         turnNumber={shown.turnNumber}
         gameOver={shown.gameOver}
         destinationName={destinationStation?.name ?? ''}
-        latestLog={shown.logs[shown.logs.length - 1]}
+        destinationJustChanged={highlights.some((h) => h.tone === 'next')}
+        latestLog={shownLogs[shownLogs.length - 1]}
         onFocusDestination={() =>
           setFocusRequest({
-            stationId: shown.currentDestinationStationId,
+            stationId: shownDestinationId,
             nonce: (focusRequest?.nonce ?? 0) + 1,
           })
         }
@@ -283,32 +310,44 @@ export function GameBoard({
             currentPlayerId={currentPlayerId}
             showTurn={!shown.gameOver}
             reachableStationIds={choosing ? G.reachableStationIds : []}
-            destinationStationId={shown.currentDestinationStationId}
+            destinationStationId={shownDestinationId}
             selectedStationId={selectedStationId}
             onSelectStation={setSelectedStationId}
             onHoverStation={setHoveredStationId}
             focusRequest={focusRequest}
             routePreview={routePreview}
             travel={travel}
+            highlights={highlights}
           />
-          {banner.visible && phase === 'start' && currentPlayer && (
-            <TurnBanner
-              playerId={currentPlayer.id}
-              playerName={currentPlayer.name}
-              year={shown.currentYear}
-              month={shown.currentMonth}
-              stationName={currentStation?.name ?? ''}
-              durationMs={bannerMs}
-              onDismiss={banner.dismiss}
+          <div className="board-notices">
+            <ResultFeed
+              panels={feed.panels}
+              players={shown.players}
+              onReveal={feed.reveal}
+              onDismiss={feed.dismiss}
+              onPause={feed.setPaused}
+              onOpenLog={() => setSideTab('log')}
             />
-          )}
+            {banner.visible && phase === 'start' && currentPlayer && (
+              <TurnBanner
+                playerId={currentPlayer.id}
+                playerName={currentPlayer.name}
+                year={shown.currentYear}
+                month={shown.currentMonth}
+                stationName={currentStation?.name ?? ''}
+                durationMs={bannerMs}
+                onDismiss={banner.dismiss}
+              />
+            )}
+          </div>
           {phase === 'over' && (
             <GameOverPanel
               G={G}
               scenarioName={scenario.name}
               session={session}
               skyline={appearance.skyline}
-              open={resultOpen}
+              // 最後の決算・破産などの結果を帯で見せ終えてから開く(「結果を見る」ですぐにも開ける)
+              open={resultOpen && feed.panels.length === 0}
               onReplay={onReplay ?? onExitToSetup}
               onExitToSetup={onExitToSetup}
               onClose={() => setResultOpen(false)}
@@ -357,7 +396,7 @@ export function GameBoard({
             <PropertyList
               G={shown}
               currentPlayerId={currentPlayerId}
-              canBuy={phase === 'arrived'}
+              canBuy={phase === 'arrived' && !currentPlayer?.status.bankrupt}
               onBuy={(propertyId) => act(() => moves.buyProperty(propertyId))}
             />
           )}
@@ -390,12 +429,17 @@ export function GameBoard({
                 onReject={(offerId) => moves.rejectTradeOffer(offerId)}
               />
             ))}
-          {sideTab === 'log' && <GameLog logs={shown.logs} />}
+          {sideTab === 'log' && <GameLog logs={shownLogs} />}
         </SidePanel>
       </div>
 
       <footer className="game-hud">
-        <PlayerSummary G={shown} currentPlayerId={currentPlayerId} />
+        <PlayerSummary
+          G={shown}
+          currentPlayerId={currentPlayerId}
+          changes={latestPanel?.changes}
+          changeKey={latestPanel?.key}
+        />
         <ActionDock
           G={shown}
           currentPlayerId={currentPlayerId}
@@ -430,12 +474,15 @@ export function GameBoard({
           onOpenTab={setSideTab}
           onShowNearDestination={() =>
             setFocusRequest({
-              stationId: shown.currentDestinationStationId,
+              stationId: shownDestinationId,
               nonce: (focusRequest?.nonce ?? 0) + 1,
               withNearbyCandidates: true,
             })
           }
-          onShowResult={() => setResultOpen(true)}
+          onShowResult={() => {
+            feed.clear();
+            setResultOpen(true);
+          }}
         />
       </footer>
     </div>

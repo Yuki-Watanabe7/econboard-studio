@@ -12,14 +12,14 @@ import type { GameState } from '../types';
 
 const ALL_ITEMS = ['grant-cash-small', 'double-dice', 'reroll-dice'];
 
-function createClient(seed = 'turn-actions', options: InitialStateOptions = {}) {
+function createClient(seed = 'turn-actions', options: InitialStateOptions = {}, numPlayers = 2) {
   return Client<GameState>({
     game: {
       ...EconBoardGame,
       seed,
       setup: (ctx) => EconBoardGame.setup!(ctx, { startingItemIds: ALL_ITEMS, ...options }),
     },
-    numPlayers: 2,
+    numPlayers,
   });
 }
 
@@ -127,6 +127,31 @@ describe('手番の操作の判定(getTurnActions)', () => {
     if (!bankrupt.ok) throw new Error(bankrupt.reason);
     const actions = getTurnActions(bankrupt.state, sampleItems);
     expect(actions.roll).toEqual({ available: false, reason: 'プレイヤー1は破産しています' });
+    expect(actions.endTurn).toEqual({ available: false, reason: 'プレイヤー1は破産しています' });
+  });
+
+  it('到着時の支払いなどで手番の途中に破産したら、ターン終了だけはできて次のプレイヤーへ進める', () => {
+    const client = createClient('bankrupt-on-arrival', {}, 3);
+    client.moves.rollAndMove();
+    client.moves.moveTo(client.getState()!.G.reachableStationIds[0]);
+    // 到着時の支払いで破産したのと同じ状態(3人なのでゲームは続く)
+    client.moves.forceBankruptcy('0');
+    const G = client.getState()!.G;
+    expect(G.gameOver).toBe(false);
+    expect(G.turnStage).toBe('arrived');
+    const actions = getTurnActions(G, sampleItems);
+    expect(actions.endTurn).toEqual({ available: true });
+    expect(actions.roll).toEqual({ available: false, reason: 'プレイヤー1は破産しています' });
+    for (const item of actions.items) {
+      expect(item.availability).toEqual({
+        available: false,
+        reason: 'プレイヤー1は破産しています',
+      });
+    }
+    expectUnavailableMovesRejected(client);
+    client.moves.endTurn();
+    expect(client.getState()!.ctx.currentPlayer).toBe('1');
+    expect(client.getState()!.G.turnStage).toBe('idle');
   });
 
   it('使えるタイミングの説明は複数のタイミングを並べる', () => {

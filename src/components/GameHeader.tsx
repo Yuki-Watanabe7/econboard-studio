@@ -14,6 +14,8 @@ interface GameHeaderProps {
   turnNumber: number;
   gameOver: boolean;
   destinationName: string;
+  /** 次の目的地が決まったのを結果の帯で見せている間は true(目的地の札を光らせる) */
+  destinationJustChanged?: boolean;
   latestLog?: GameLogEntry;
   onFocusDestination: () => void;
   onOpenLog: () => void;
@@ -36,6 +38,7 @@ export function GameHeader({
   turnNumber,
   gameOver,
   destinationName,
+  destinationJustChanged = false,
   latestLog,
   onFocusDestination,
   onOpenLog,
@@ -69,13 +72,15 @@ export function GameHeader({
 
       <button
         type="button"
-        className="destination-chip"
+        className={`destination-chip${destinationJustChanged ? ' destination-chip--new' : ''}`}
         onClick={onFocusDestination}
         title="地図で目的地を表示"
       >
         <Icon name="flag" />
-        <span className="destination-chip-label">目的地</span>
-        <strong>{destinationName}</strong>
+        <span className="destination-chip-label">
+          {destinationJustChanged ? '次の目的地' : '目的地'}
+        </span>
+        <strong key={destinationName}>{destinationName}</strong>
       </button>
 
       <button type="button" className="news-ticker" onClick={onOpenLog} title="ログを開く">

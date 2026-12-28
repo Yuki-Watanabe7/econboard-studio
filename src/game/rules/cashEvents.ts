@@ -32,7 +32,7 @@ export function findPoorestPlayer(state: GameState): Player | undefined {
   );
 }
 
-/** プレイヤーに現金を加算し、ログを残して総資産を再計算する */
+/** プレイヤーに現金を加算し、ログ(受け取った額の 'cash')を残して総資産を再計算する */
 function grantCash(
   state: GameState,
   playerId: PlayerId,
@@ -40,7 +40,7 @@ function grantCash(
   message: string,
 ): GameState {
   let next = updatePlayer(state, playerId, (p) => ({ ...p, cash: p.cash + amount }));
-  next = addLog(next, 'cashEvent', message, playerId);
+  next = addLog(next, 'cashEvent', message, playerId, { kind: 'cash', playerId, amount });
   return recalculateAllNetWorth(next);
 }
 
@@ -58,14 +58,22 @@ export function applyCashEvent(state: GameState, playerId: PlayerId, event: Cash
     return { ok: false, reason: `${player.name} は破産しているためイベントの対象にならない` };
   }
 
+  const effect = event.effect;
+  // 保有物件数・総資産に比例する支払いは、計算の元にした値をログに添える(画面で内訳を示す)
+  const basis =
+    effect.type === 'paymentPerProperty'
+      ? { propertyCount: player.ownedPropertyIds.length }
+      : effect.type === 'paymentNetWorthRate'
+        ? { netWorth: calculateNetWorth(state, player) }
+        : {};
   const occurred = addLog(
     state,
     'cashEvent',
     `所持金イベント発生: ${event.name} — ${event.description}`,
     playerId,
+    { kind: 'cashEvent', eventId: event.id, playerId, ...basis },
   );
 
-  const effect = event.effect;
   switch (effect.type) {
     case 'income':
       return {
