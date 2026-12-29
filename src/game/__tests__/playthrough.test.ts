@@ -8,6 +8,7 @@ import { START_MONTH } from '../initialState';
 import { calculatePropertyIncome } from '../rules/economy';
 import { findStation } from '../rules/helpers';
 import { summarizePlayRecords } from '../rules/playRecord';
+import { evaluatePlayerSynergies } from '../rules/synergy';
 import { getScenario, listScenarios } from '../scenarios';
 import {
   applyQuickPlayPreset,
@@ -155,10 +156,20 @@ describe.each(scenarioIds)('短時間試遊プリセット(2人・1年): %s', (s
     expect(settlementLogs).toHaveLength(solvent.length);
     let totalIncome = 0;
     for (const player of solvent) {
+      // 3月末の所有の組み合わせによる相乗効果も、決算と同じ計算で加える
+      const { bonusByProperty } = evaluatePlayerSynergies(beforeFinal, player.id);
       const march = player.ownedPropertyIds.reduce((sum, id) => {
         const property = beforeFinal.properties.find((p) => p.id === id)!;
         const regionId = findStation(beforeFinal, property.stationId)!.regionId;
-        return sum + calculatePropertyIncome(property, regionId, beforeFinal.economicState);
+        return (
+          sum +
+          calculatePropertyIncome(
+            property,
+            regionId,
+            beforeFinal.economicState,
+            bonusByProperty[id] ?? 0,
+          )
+        );
       }, 0);
       const income = Math.round((player.accruedIncomeTwelfths + march) / 12);
       totalIncome += income;

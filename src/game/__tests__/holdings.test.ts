@@ -85,7 +85,9 @@ describe('保有資産と順位(buildHoldings)', () => {
     expect(p0.properties.map((a) => a.property.id)).toEqual([HOTEL, BAKERY]);
     expect(p0.propertyValue).toBe(7200);
     expect(p0.netWorth).toBe(17200);
-    expect(p0.annualIncome).toBe(144 + 540);
+    // 飲食と観光は同じ産業グループ(まちのにぎわい)なので、産業の相乗効果 +10% が収益にだけ効く
+    expect(p0.annualIncome).toBe(158 + 594);
+    expect(p0.synergyIncome).toBe(158 + 594 - (144 + 540));
     expect(p0.rank).toBe(1);
     expect(p0.gapToLeader).toBe(0);
     // 小売不況でデパートの評価額は 4000 → 2800

@@ -11,6 +11,7 @@ import type {
 } from '../types';
 import { addMonths, compareYearMonth, monthsUntilSettlement } from './calendar';
 import { addLog, findStation } from './helpers';
+import { synergyBonusAt, type SynergyBasis } from './synergy';
 
 export { addMonths, compareYearMonth };
 
@@ -56,14 +57,18 @@ export function getValueMultiplier(
     .reduce((acc, m) => acc * m.valueMultiplier, 1);
 }
 
-/** 物件1件の年換算収益。月末にはこの整数の 1/12 を計上する */
+/**
+ * 物件1件の年換算収益。月末にはこの整数の 1/12 を計上する。
+ * synergyBonus は所有者の相乗効果の加算率(synergy.ts。0.2 = +20%)で、経済イベントの倍率と掛け合わせる。
+ */
 export function calculatePropertyIncome(
   property: Property,
   regionId: RegionId,
   economicState: EconomicState,
+  synergyBonus = 0,
 ): number {
   const multiplier = getYieldMultiplier(economicState, regionId, property.category);
-  return Math.round(property.price * property.baseYieldRate * multiplier);
+  return Math.round(property.price * property.baseYieldRate * multiplier * (1 + synergyBonus));
 }
 
 /** 物件1件の現在評価額(経済状態の倍率込み) */
@@ -81,23 +86,34 @@ export function accruedIncome(player: Player): number {
   return Math.round(player.accruedIncomeTwelfths / 12);
 }
 
-/** 今月から3月末まで保有した場合の見込み。既知のイベントの終了月まで倍率を反映する。 */
+/**
+ * 今月から3月末まで保有した場合の見込み。既知のイベントの終了月まで倍率を反映する。
+ * synergy を渡すと、今の組み合わせのまま持ち続けた場合の相乗効果を、各月の経済イベントによる停止込みで加える。
+ */
 export function forecastIncomeTwelfths(
   state: GameState,
   property: Property,
   regionId: RegionId,
+  synergy: SynergyBasis | null = null,
 ): number {
   if (state.gameOver) return 0;
   const { economicState } = state;
   const months = monthsUntilSettlement(state.currentMonth);
+  const bonusAt = (activeModifiers: EconomicModifier[]) =>
+    synergy ? synergyBonusAt(synergy, activeModifiers) : 0;
   if (economicState.activeModifiers.length === 0) {
-    return calculatePropertyIncome(property, regionId, economicState) * months;
+    return calculatePropertyIncome(property, regionId, economicState, bonusAt([])) * months;
   }
   let total = 0;
   const now = { year: state.currentYear, month: state.currentMonth };
   for (let offset = 0; offset < months; offset++) {
     const activeModifiers = modifiersAt(economicState, addMonths(now, offset));
-    total += calculatePropertyIncome(property, regionId, { activeModifiers });
+    total += calculatePropertyIncome(
+      property,
+      regionId,
+      { activeModifiers },
+      bonusAt(activeModifiers),
+    );
   }
   return total;
 }

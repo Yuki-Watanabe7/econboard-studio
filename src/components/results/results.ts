@@ -12,6 +12,7 @@ import type {
   TradeOffer,
 } from '../../game/types';
 import { categoryStyle } from '../art/categories';
+import { describeSynergyChange } from '../assets/synergy';
 import { formatMoney } from '../constants';
 import type { IconName } from '../Icon';
 
@@ -560,6 +561,29 @@ export function buildResultRows(
               art: { type: 'icon', icon: 'building' },
               kicker: '物件価格の改定',
               title: '新年度の物件価格が改定された',
+              tags,
+            }),
+          );
+        }
+        break;
+      }
+      case 'synergy': {
+        // 購入・取引・破産の行に、段階の変わった相乗効果を札として添える
+        const tags: ResultTag[] = detail.changes.map((change) =>
+          describeSynergyChange(after, change),
+        );
+        if (
+          last &&
+          (last.kind === 'propertyBought' || last.kind === 'trade' || last.kind === 'bankrupt')
+        ) {
+          last.tags.push(...tags);
+        } else {
+          push(
+            baseRow(log, detail.kind, {
+              tone: 'property',
+              art: { type: 'icon', icon: 'layers' },
+              kicker: '相乗効果',
+              title: '商圏・産業の相乗効果が変わった',
               tags,
             }),
           );

@@ -1,10 +1,15 @@
 import type { CSSProperties } from 'react';
-import { appraiseStationProperties, type PropertyAppraisal } from '../game/rules/holdings';
+import {
+  appraiseStationProperties,
+  previewPurchaseSynergy,
+  type PropertyAppraisal,
+} from '../game/rules/holdings';
 import type { PropertyActions, PropertyPurchaseAction } from '../game/rules/turnActions';
 import type { EconomicEvent, GameState, PropertyId } from '../game/types';
 import { CategoryBadge, CategoryTile } from './art/CategoryArt';
 import { PlayerTag } from './art/PlayerPiece';
 import { ModifierTags, MoneyGlossary, PropertyFigures } from './assets/PropertyFacts';
+import { PurchaseSynergy, SynergyGlossary } from './assets/SynergyFacts';
 import { formatYield } from './assets/assets';
 import { formatMoney, playerColor } from './constants';
 import { Icon } from './Icon';
@@ -82,6 +87,7 @@ export function PropertyList({
             <PurchaseCard
               key={appraisal.property.id}
               G={G}
+              playerId={currentPlayerId}
               appraisal={appraisal}
               action={action}
               cash={player.cash}
@@ -93,7 +99,12 @@ export function PropertyList({
           ) : null;
         })}
       </ul>
-      {appraisals.length > 0 && <MoneyGlossary />}
+      {appraisals.length > 0 && (
+        <>
+          <SynergyGlossary />
+          <MoneyGlossary />
+        </>
+      )}
     </section>
   );
 }
@@ -107,6 +118,7 @@ const STATUS_LABEL = {
 
 function PurchaseCard({
   G,
+  playerId,
   appraisal,
   action,
   cash,
@@ -116,6 +128,8 @@ function PurchaseCard({
   onShowHoldings,
 }: {
   G: GameState;
+  /** 購入する人(現在手番のプレイヤー) */
+  playerId: string;
   appraisal: PropertyAppraisal;
   action: PropertyPurchaseAction;
   cash: number;
@@ -131,6 +145,8 @@ function PurchaseCard({
   const { outlook, availability } = action;
   const status = availability.available ? '購入できます' : STATUS_LABEL[outlook];
   const titleId = `property-${property.id}`;
+  // 未所有なら、手番のプレイヤーが買った場合の相乗効果(保有物件への波及・競う相手への影響を含む)
+  const synergy = owner ? null : previewPurchaseSynergy(G, playerId, property.id);
   return (
     <li
       className={`property-card property-card--${outlook} ${availability.available ? 'property-card--buyable' : ''}`}
@@ -154,6 +170,7 @@ function PurchaseCard({
       </div>
       <PropertyFigures appraisal={appraisal} />
       <ModifierTags appraisal={appraisal} economicEvents={economicEvents} />
+      {synergy && <PurchaseSynergy G={G} preview={synergy} economicEvents={economicEvents} />}
       <div className="property-levels">
         {appraisal.revision ? (
           <>

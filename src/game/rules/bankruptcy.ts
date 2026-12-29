@@ -1,6 +1,7 @@
 import type { GameState, Player, PlayerId, RuleResult } from '../types';
 import { addLog, findPlayer, updatePlayer } from './helpers';
 import { endPlayerTurn, finalizeGame, recalculateAllNetWorth } from './settlement';
+import { logSynergyChanges } from './synergy';
 
 /** 破産していないプレイヤーの一覧 */
 export function solventPlayers(state: GameState): Player[] {
@@ -46,6 +47,8 @@ export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleRes
     playerId,
     { kind: 'bankrupt', playerId, releasedPropertyIds },
   );
+  // 手放した物件で、商圏を競っていた他のプレイヤーの相乗効果が成立することがある
+  next = logSynergyChanges(state, next);
 
   // 破産者が本人だった場合、進行中のトレードは成立し得ないため破棄する
   if (
