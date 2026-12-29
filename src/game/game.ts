@@ -79,7 +79,7 @@ const endTurnMove: Move<GameState> = ({ G, ctx, events, random }) => {
   // 手番は必ず「サイコロ → 移動 → (任意で購入等) → ターン終了」の順に進む(issue #3)。
   if (G.turnStage !== 'arrived') return INVALID_MOVE;
   const isLastPlayerInRound = ctx.playOrderPos === ctx.numPlayers - 1;
-  // 乱数は年末の物件価格改定(fluctuatePropertyPrices)に使われる
+  // 乱数は年度末の物件価格改定(fluctuatePropertyPrices)に使われる
   const result = endPlayerTurn(G, isLastPlayerInRound, () => random.Number());
   if (!result.ok) return INVALID_MOVE;
   // 最終年の年次決算でゲームが終了した場合は手番を回さない

@@ -188,7 +188,7 @@ describe('boardgame.io 統合', () => {
     const client = createClient(2);
 
     // ゲーム終了まで「サイコロ → 移動 → ターン終了」を繰り返す
-    // (1年目4月開始 → 3年目12月まで 33ヶ月 × 2人 = 66手番)
+    // (1年目4月開始 → 3年目3月まで 36ヶ月 × 2人 = 72手番)
     let guard = 0;
     while (!client.getState()!.G.gameOver && guard < 200) {
       client.moves.rollAndMove();
@@ -201,7 +201,7 @@ describe('boardgame.io 統合', () => {
     const G = client.getState()!.G;
     expect(G.gameOver).toBe(true);
     expect(G.currentYear).toBe(DEFAULT_GAME_LENGTH_YEARS);
-    expect(G.currentMonth).toBe(12);
+    expect(G.currentMonth).toBe(3);
     expect(G.finalRanking).toHaveLength(2);
     expect(G.winnerPlayerIds.length).toBeGreaterThanOrEqual(1);
     // ランキングは総資産降順

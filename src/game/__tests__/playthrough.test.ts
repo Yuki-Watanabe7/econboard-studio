@@ -103,9 +103,9 @@ function endedByBankruptcy(G: GameState) {
   return G.logs.some((l) => l.message.includes('破産していないプレイヤーが1人以下'));
 }
 
-/** 月の進行ログ(settleMonth の「N年M月になった」) */
+/** 月の進行ログ(settleMonth の「N年目M月になった」) */
 function monthLogs(G: GameState) {
-  return G.logs.filter((l) => /^\d+年\d+月になった$/.test(l.message)).map((l) => l.message);
+  return G.logs.filter((l) => /^\d+年目\d+月になった$/.test(l.message)).map((l) => l.message);
 }
 
 const scenarioIds = listScenarios().map((s) => s.id);
@@ -113,7 +113,7 @@ const scenarioIds = listScenarios().map((s) => s.id);
 describe.each(scenarioIds)('短時間試遊プリセット(2人・1年): %s', (scenarioId) => {
   const setup = applyQuickPlayPreset({ ...DEFAULT_GAME_SETUP, scenarioId });
 
-  it('選んだシナリオ・年数で始まり、9ヶ月分の手番一巡後に年次決算を経て勝敗が確定する', () => {
+  it('選んだシナリオ・年数で始まり、12ヶ月分の手番一巡後に年次決算を経て勝敗が確定する', () => {
     const client = startGame(setup);
     const initial = client.getState()!.G;
     const scenario = getScenario(scenarioId);
@@ -134,17 +134,17 @@ describe.each(scenarioIds)('短時間試遊プリセット(2人・1年): %s', (s
     const G = client.getState()!.G;
     expect(endedByBankruptcy(G)).toBe(false);
 
-    // 4〜12月の9ヶ月 × 2人 = 18手番(破産者の自動スキップもターン番号を進める)
-    expect(G.turnNumber).toBe(1 + 9 * 2);
-    expect(log.beforeEndTurn.length).toBeLessThanOrEqual(18);
+    // 4月〜翌3月の12ヶ月 × 2人 = 24手番(破産者の自動スキップもターン番号を進める)
+    expect(G.turnNumber).toBe(1 + 12 * 2);
+    expect(log.beforeEndTurn.length).toBeLessThanOrEqual(24);
     expect(monthLogs(G)).toEqual(
-      ['5', '6', '7', '8', '9', '10', '11', '12'].map((m) => `1年${m}月になった`),
+      ['5', '6', '7', '8', '9', '10', '11', '12', '1', '2', '3'].map((m) => `1年目${m}月になった`),
     );
 
-    // 最終手番の直前は12月。年は繰り上がらず、年次決算の後にゲーム終了
+    // 最終手番の直前は3月。年は繰り上がらず、年次決算の後にゲーム終了
     const beforeFinal = log.beforeEndTurn.at(-1)!;
-    expect(beforeFinal).toMatchObject({ currentYear: 1, currentMonth: 12, gameOver: false });
-    expect(G).toMatchObject({ gameOver: true, currentYear: 1, currentMonth: 12 });
+    expect(beforeFinal).toMatchObject({ currentYear: 1, currentMonth: 3, gameOver: false });
+    expect(G).toMatchObject({ gameOver: true, currentYear: 1, currentMonth: 3 });
     expect(G.finalRanking).toHaveLength(2);
     expect(G.winnerPlayerIds.length).toBeGreaterThanOrEqual(1);
     expect(G.logs.at(-1)?.message).toContain('ゲーム終了');
@@ -155,12 +155,12 @@ describe.each(scenarioIds)('短時間試遊プリセット(2人・1年): %s', (s
     expect(settlementLogs).toHaveLength(solvent.length);
     let totalIncome = 0;
     for (const player of solvent) {
-      const december = player.ownedPropertyIds.reduce((sum, id) => {
+      const march = player.ownedPropertyIds.reduce((sum, id) => {
         const property = beforeFinal.properties.find((p) => p.id === id)!;
         const regionId = findStation(beforeFinal, property.stationId)!.regionId;
         return sum + calculatePropertyIncome(property, regionId, beforeFinal.economicState);
       }, 0);
-      const income = Math.round((player.accruedIncomeTwelfths + december) / 12);
+      const income = Math.round((player.accruedIncomeTwelfths + march) / 12);
       totalIncome += income;
       expect(G.players.find((p) => p.id === player.id)?.cash).toBe(player.cash + income);
     }
@@ -214,7 +214,7 @@ describe('シナリオ・人数・年数の組み合わせ', () => {
   );
 
   it.each(cases)(
-    '$scenarioId・$numPlayers人・$gameLengthYears年: 最終年12月の決算で終了する',
+    '$scenarioId・$numPlayers人・$gameLengthYears年: 最終年3月の決算で終了する',
     (setup) => {
       const client = startGame(setup);
       const log = playToEnd(client);
@@ -226,7 +226,7 @@ describe('シナリオ・人数・年数の組み合わせ', () => {
         gameLengthYears: setup.gameLengthYears,
         gameOver: true,
         currentYear: setup.gameLengthYears,
-        currentMonth: 12,
+        currentMonth: 3,
       });
       expect(G.turnNumber).toBe(1 + months * setup.numPlayers);
       expect(monthLogs(G)).toHaveLength(months - 1);
@@ -240,7 +240,7 @@ describe('シナリオ・人数・年数の組み合わせ', () => {
       );
       expect(log.beforeEndTurn.at(-1)).toMatchObject({
         currentYear: setup.gameLengthYears,
-        currentMonth: 12,
+        currentMonth: 3,
       });
     },
   );

@@ -9,23 +9,10 @@ import type {
   RegionId,
   RuleResult,
 } from '../types';
+import { addMonths, compareYearMonth, monthsUntilSettlement } from './calendar';
 import { addLog, findStation } from './helpers';
 
-/** 年月の比較。a < b なら負、a === b なら 0、a > b なら正 */
-export function compareYearMonth(
-  a: { year: number; month: number },
-  b: { year: number; month: number },
-): number {
-  return a.year !== b.year ? a.year - b.year : a.month - b.month;
-}
-
-export function addMonths(
-  base: { year: number; month: number },
-  months: number,
-): { year: number; month: number } {
-  const total = base.year * 12 + (base.month - 1) + months;
-  return { year: Math.floor(total / 12), month: (total % 12) + 1 };
-}
+export { addMonths, compareYearMonth };
 
 function modifierApplies(
   modifier: EconomicModifier,
@@ -94,7 +81,7 @@ export function accruedIncome(player: Player): number {
   return Math.round(player.accruedIncomeTwelfths / 12);
 }
 
-/** 今月から12月まで保有した場合の見込み。既知のイベントの終了月まで倍率を反映する。 */
+/** 今月から3月末まで保有した場合の見込み。既知のイベントの終了月まで倍率を反映する。 */
 export function forecastIncomeTwelfths(
   state: GameState,
   property: Property,
@@ -102,12 +89,14 @@ export function forecastIncomeTwelfths(
 ): number {
   if (state.gameOver) return 0;
   const { economicState } = state;
+  const months = monthsUntilSettlement(state.currentMonth);
   if (economicState.activeModifiers.length === 0) {
-    return calculatePropertyIncome(property, regionId, economicState) * (13 - state.currentMonth);
+    return calculatePropertyIncome(property, regionId, economicState) * months;
   }
   let total = 0;
-  for (let month = state.currentMonth; month <= 12; month++) {
-    const activeModifiers = modifiersAt(economicState, { year: state.currentYear, month });
+  const now = { year: state.currentYear, month: state.currentMonth };
+  for (let offset = 0; offset < months; offset++) {
+    const activeModifiers = modifiersAt(economicState, addMonths(now, offset));
     total += calculatePropertyIncome(property, regionId, { activeModifiers });
   }
   return total;

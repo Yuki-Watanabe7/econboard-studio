@@ -354,7 +354,7 @@ export function ArrivalDetails({
                       <td>{formatMoney(property.price)}</td>
                       <td title={`年換算収益 ${formatMoney(income)}`}>
                         {formatPercent(effectiveYieldRate)}
-                        <span className="figure-note">年末 {formatMoney(forecast)}</span>
+                        <span className="figure-note">3月末 {formatMoney(forecast)}</span>
                       </td>
                       <td>
                         {owner ? (

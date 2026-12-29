@@ -51,7 +51,7 @@ export interface PropertyAppraisal {
   effectiveYieldRate: number;
   /** 今の経済状況での年換算収益 */
   income: number;
-  /** 今月から12月までの収益見込み。個別表示はG、合算には丸める前の値を使う */
+  /** 今月から3月末までの収益見込み。個別表示はG、合算には丸める前の値を使う */
   forecast: number;
   forecastTwelfths: number;
   /** 次の価格改定の成長率と振れ幅。最終年は改定なし */

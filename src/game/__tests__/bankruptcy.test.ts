@@ -203,7 +203,7 @@ describe('破産プレイヤーがいる状態の決算処理', () => {
     state = giveProperty(state, '1', BAKERY); // 年間収益 144G
     state = bankruptPlayer(state, '0');
 
-    const settled = advanceMonth({ ...state, currentMonth: 12 }, () => 0.5);
+    const settled = advanceMonth({ ...state, currentMonth: 3 }, () => 0.5);
 
     expect(settled.players.find((p) => p.id === '0')?.cash).toBe(INITIAL_CASH);
     expect(settled.players.find((p) => p.id === '1')?.cash).toBe(INITIAL_CASH + 12);
@@ -211,12 +211,12 @@ describe('破産プレイヤーがいる状態の決算処理', () => {
 
   it('月次・年次処理(advanceMonth)が破産者込みでも壊れない', () => {
     let state = bankruptPlayer(setupState(3), '0');
-    state = { ...state, currentMonth: 12 };
+    state = { ...state, currentMonth: 3 };
 
     const next = advanceMonth(state, () => 0.5);
 
     expect(next.currentYear).toBe(2);
-    expect(next.currentMonth).toBe(1);
+    expect(next.currentMonth).toBe(4);
   });
 });
 

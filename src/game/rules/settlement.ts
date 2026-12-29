@@ -1,4 +1,5 @@
 import type { FinalRankingEntry, GameState, RuleResult } from '../types';
+import { addMonths, monthsUntilSettlement, SETTLEMENT_MONTH } from './calendar';
 import { addLog, findPlayer, findStation, updatePlayer } from './helpers';
 import {
   accruedIncome,
@@ -20,7 +21,7 @@ export { calculateNetWorth, recalculateAllNetWorth } from './economy';
 export function settleMonth(state: GameState): GameState {
   let next = expireModifiers(state);
   next = recalculateAllNetWorth(next);
-  next = addLog(next, 'settlement', `${next.currentYear}年${next.currentMonth}月になった`);
+  next = addLog(next, 'settlement', `${next.currentYear}年目${next.currentMonth}月になった`);
   return next;
 }
 
@@ -123,7 +124,7 @@ export function finalizeGame(state: GameState): GameState {
 
 /**
  * 全プレイヤーの手番が一巡した際のカレンダー進行。
- * 月末所有者に当月分を計上する。12月が終わる場合は年次決算(settleYear)→ 物件価格改定(fluctuatePropertyPrices)を
+ * 月末の所有者に当月分を計上する。3月が終わる場合は年次決算(settleYear)→ 物件価格改定(fluctuatePropertyPrices)を
  * 行ってから年を繰り上げる。改定後の総資産再計算は settleMonth が行う。
  * 最終年(gameLengthYears 年目)の年次決算後は年を繰り上げずゲームを終了する。
  * 価格改定は「翌年の価格」を決める処理のため、ゲームが終了する年には行わない
@@ -132,27 +133,27 @@ export function finalizeGame(state: GameState): GameState {
  */
 export function advanceMonth(state: GameState, random: () => number): GameState {
   if (state.gameOver) return state;
-  const accrued = accrueMonthlyIncome(state);
-  if (state.currentMonth >= 12) {
-    const settled = settleYear(accrued);
-    if (settled.currentYear >= settled.gameLengthYears) {
-      return finalizeGame(settled);
-    }
-    const revalued = fluctuatePropertyPrices(settled, random);
-    return settleMonth({ ...revalued, currentYear: revalued.currentYear + 1, currentMonth: 1 });
+  let next = accrueMonthlyIncome(state);
+  if (state.currentMonth === SETTLEMENT_MONTH) {
+    next = settleYear(next);
+    if (state.currentYear >= state.gameLengthYears) return finalizeGame(next);
+    next = fluctuatePropertyPrices(next, random);
   }
-  return settleMonth({ ...accrued, currentMonth: state.currentMonth + 1 });
+  const { year, month } = addMonths({ year: state.currentYear, month: state.currentMonth }, 1);
+  return settleMonth({ ...next, currentYear: year, currentMonth: month });
 }
 
 /**
  * ゲーム終了までに残っている月数(現在の月を含む)。
- * 最終年(gameLengthYears 年目)の12月の手番一巡後、年次決算をもって終了する。終了後は 0。
+ * 最終年(gameLengthYears 年目)の3月の手番一巡後、年次決算をもって終了する。終了後は 0。
  */
 export function countRemainingMonths(
   state: Pick<GameState, 'currentYear' | 'currentMonth' | 'gameLengthYears' | 'gameOver'>,
 ): number {
   if (state.gameOver) return 0;
-  return (state.gameLengthYears - state.currentYear) * 12 + (12 - state.currentMonth) + 1;
+  return (
+    (state.gameLengthYears - state.currentYear) * 12 + monthsUntilSettlement(state.currentMonth)
+  );
 }
 
 /** 手番終了時の共通処理。ターン番号を進め、一巡していれば月も進める */

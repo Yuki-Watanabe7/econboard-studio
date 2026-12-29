@@ -193,12 +193,12 @@ describe('物件の購入カード(PropertyList)', () => {
     expect(rich).toContain('年換算収益');
     expect(rich).toContain('振れ幅 ±4%');
     expect(rich).toContain('成長率 +2%');
-    expect(rich).toContain('<dt>年末までの見込み</dt><dd>108G');
-    const december = render(
-      arrived({ ...createInitialState(2), currentMonth: 12, gameLengthYears: 1 }),
+    expect(rich).toContain('<dt>3月末までの見込み</dt><dd>144G');
+    const march = render(
+      arrived({ ...createInitialState(2), currentMonth: 3, gameLengthYears: 1 }),
     );
-    expect(december).toContain('<dt>年末までの見込み</dt><dd>12G');
-    expect(december).toContain('最終年のため価格改定なし');
+    expect(march).toContain('<dt>3月末までの見込み</dt><dd>12G');
+    expect(march).toContain('最終年のため価格改定なし');
   });
 
   it('到着する前は買えず、その理由を示す', () => {
@@ -220,7 +220,7 @@ describe('物件の購入カード(PropertyList)', () => {
 });
 
 describe('資産パネル(HoldingsPanel)', () => {
-  it('順位・総資産・首位との差と、選んだプレイヤーの保有物件(駅・評価額・年末までの収益)を出す', () => {
+  it('順位・総資産・首位との差と、選んだプレイヤーの保有物件(駅・評価額・3月末までの収益)を出す', () => {
     let G = createInitialState(3, { startingItemIds: [] });
     G = giveProperty(G, '0', HOTEL);
     G = giveProperty(G, '1', DEPARTMENT);

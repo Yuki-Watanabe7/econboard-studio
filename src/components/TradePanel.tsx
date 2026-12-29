@@ -91,7 +91,7 @@ function PendingOffer({
             <div className="trade-good-name">
               {a.property.name}
               <span className="figure-note">
-                {a.station.name} ・ 評価額 {formatMoney(a.value)} ・ 年末まで{' '}
+                {a.station.name} ・ 評価額 {formatMoney(a.value)} ・ 3月末まで{' '}
                 {formatMoney(a.forecast)}
               </span>
               <ModifierTags appraisal={a} economicEvents={economicEvents} compact />
@@ -274,7 +274,7 @@ function BuyoutForm({
                         </span>
                         <span className="trade-target-figures">
                           {formatMoney(a.value)}
-                          <span className="figure-note">年末まで {formatMoney(a.forecast)}</span>
+                          <span className="figure-note">3月末まで {formatMoney(a.forecast)}</span>
                         </span>
                       </button>
                     </li>

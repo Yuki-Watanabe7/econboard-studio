@@ -429,7 +429,7 @@ export function buildResultRows(
         if (appraisal) {
           const { station, property } = appraisal;
           notes.push(
-            `${station.name}・${categoryStyle(property.category).label} / 年末までの見込み ${formatMoney(appraisal.forecast)}`,
+            `${station.name}・${categoryStyle(property.category).label} / 3月末までの見込み ${formatMoney(appraisal.forecast)}`,
           );
         }
         if (owned !== undefined) notes.push(`保有物件 ${owned}件`);
@@ -526,7 +526,7 @@ export function buildResultRows(
             baseRow(log, detail.kind, {
               tone: 'settlement',
               art: { type: 'icon', icon: 'coin' },
-              kicker: detail.early ? '終了時決算' : `${detail.year}年目の年次決算`,
+              kicker: detail.early ? '終了時決算' : `${detail.year}年目3月末の決算`,
               title: '月末ごとに確定した物件収益を現金化',
               amounts: [amount],
             }),
@@ -542,14 +542,14 @@ export function buildResultRows(
         ];
         if (last?.kind === 'propertyIncome') {
           last.tags.push(...tags);
-          last.notes.push('来年の物件価格が改定された');
+          last.notes.push('新年度の物件価格が改定された');
         } else {
           push(
             baseRow(log, detail.kind, {
               tone: 'news',
               art: { type: 'icon', icon: 'building' },
               kicker: '物件価格の改定',
-              title: '来年の物件価格が改定された',
+              title: '新年度の物件価格が改定された',
               tags,
             }),
           );

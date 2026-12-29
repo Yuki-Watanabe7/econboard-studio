@@ -98,7 +98,7 @@ export function PropertyFigures({ appraisal }: { appraisal: PropertyAppraisal })
         </dd>
       </div>
       <div>
-        <dt>年末までの見込み</dt>
+        <dt>3月末までの見込み</dt>
         <dd>
           {formatMoney(appraisal.forecast)}
           <span className="figure-note">今月末から保有</span>
@@ -153,12 +153,12 @@ export function MoneyGlossary() {
           <dt>年換算収益</dt>
           <dd>
             価格×年収益率。その月の収益は、月末に持っている人の総資産に年換算額の1/12ずつ加わります。
-            年末までの見込みは、今のイベントの期限を考慮した予想です。
+            3月末までの見込みは、今のイベントの期限を考慮した予想です。
           </dd>
         </div>
         <div>
           <dt>未入金収益</dt>
-          <dd>12月末に現金になります。取引後も過去の分は元の持ち主に残り、破産すると失います。</dd>
+          <dd>3月末に現金になります。取引後も過去の分は元の持ち主に残り、破産すると失います。</dd>
         </div>
       </dl>
     </details>

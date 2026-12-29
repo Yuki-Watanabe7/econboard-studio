@@ -168,7 +168,7 @@ export function SetupScreen({
           <p className="setup-summary">
             {scenarioName}・{setup.numPlayers}人・全{setup.gameLengthYears}年 — 1年目{START_MONTH}
             月に始まり、
-            {setup.gameLengthYears}年目12月の年次決算で勝敗が決まる({months}ヶ月、手番は計
+            {setup.gameLengthYears}年目3月末の年次決算で勝敗が決まる({months}ヶ月、手番は計
             {months * setup.numPlayers}回)
           </p>
           <button type="submit" className="button-primary setup-start">

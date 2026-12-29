@@ -366,6 +366,7 @@ export interface GameState {
   currentPlayerId: PlayerId;
   turnNumber: number;
   currentMonth: number;
+  /** 4月から翌3月をひとまとまりとする年目(1から始まる) */
   currentYear: number;
   map: GameMap;
   properties: Property[];

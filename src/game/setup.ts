@@ -26,7 +26,7 @@ export const DEFAULT_GAME_SETUP: GameSetup = {
 };
 
 /**
- * 短時間試遊プリセット: 2人・1年(4〜12月の9ヶ月、計18手番)。シナリオは選択中のまま。
+ * 短時間試遊プリセット: 2人・1年(4月〜翌3月の12ヶ月、計24手番)。シナリオは選択中のまま。
  * 10〜15分は試遊の目標値で、実測していない(README「比較試遊の手順」参照)。
  */
 export const QUICK_PLAY_PRESET = { numPlayers: 2, gameLengthYears: 1 } as const;
@@ -42,7 +42,7 @@ export function isQuickPlaySetup(setup: GameSetup): boolean {
   );
 }
 
-/** 開始から最終年の年次決算までの月数(1年なら4〜12月の9ヶ月) */
+/** 開始から最終年の年次決算までの月数(1年なら4月〜翌3月の12ヶ月) */
 export function countGameMonths(gameLengthYears: number): number {
   return countRemainingMonths({
     currentYear: 1,

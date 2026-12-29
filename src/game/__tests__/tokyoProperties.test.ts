@@ -177,7 +177,7 @@ describe('東京地下鉄パイロットの物件', () => {
     expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD);
     state = unwrap(buyProperty(state, '0', 'G11-department'));
 
-    state = advanceMonth({ ...state, currentMonth: 12, gameLengthYears: 1 }, () => 0.5);
+    state = advanceMonth({ ...state, currentMonth: 3, gameLengthYears: 1 }, () => 0.5);
     expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD - 11000 + 92);
     expect(state.players[1].cash).toBe(INITIAL_CASH - 1300 + 16);
     expect(state.players[0].netWorth).toBe(state.players[0].cash + 11000);
