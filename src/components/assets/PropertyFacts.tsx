@@ -4,6 +4,7 @@ import { formatMoney, playerColor } from '../constants';
 import { ForecastTag } from '../EconomicNews';
 import { Icon } from '../Icon';
 import { describeModifiers, formatYield, priceTrend } from './assets';
+import { SynergyChip } from './SynergyFacts';
 
 /**
  * 物件の金額の小さな部品(物件カード・保有物件・駅情報・トレードで共通)。
@@ -91,10 +92,10 @@ export function PropertyFigures({ appraisal }: { appraisal: PropertyAppraisal })
       <div>
         <dt>年換算収益</dt>
         <dd>
-          {formatMoney(appraisal.income)}
+          {formatMoney(appraisal.income)} <SynergyChip bonus={appraisal.synergyBonus} />
           <span className="figure-note">
             {incomeMoved ? (
-              <span title="経済イベントがない場合の年換算収益(価格 × 基準収益率)">
+              <span title="経済イベントと相乗効果がない場合の年換算収益(価格 × 基準収益率)">
                 平常時 {formatMoney(appraisal.baseIncome)}
               </span>
             ) : (
@@ -158,7 +159,8 @@ export function MoneyGlossary() {
         <div>
           <dt>年換算収益</dt>
           <dd>
-            価格×年収益率。その月の収益は、月末に持っている人の総資産に年換算額の1/12ずつ加わります。
+            価格×年収益率。経済イベントの倍率と、持ち主の相乗効果(相乗
+            +○%)が掛かります。その月の収益は、月末に持っている人の総資産に年換算額の1/12ずつ加わります。
             3月末までの見込みは、発生中の効果を期限まで反映し、予兆は除いています。
           </dd>
         </div>

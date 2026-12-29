@@ -56,6 +56,7 @@ export const LOG_ICONS: Record<GameLogType, IconName> = {
   destination: 'flag',
   cashEvent: 'coin',
   item: 'bag',
+  synergy: 'layers',
 };
 
 export function playerColor(playerId: string): string {

@@ -1,10 +1,12 @@
 import type { GameState, PlayerId, PropertyId, RuleResult } from '../types';
 import { addLog, findPlayer, findProperty, updatePlayer, updateProperty } from './helpers';
 import { recalculateAllNetWorth } from './settlement';
+import { logSynergyChanges } from './synergy';
 
 /**
  * 物件を購入する。
  * 条件: 物件が存在する / 未所有 / プレイヤーがその駅にいる / 現金が足りる
+ * 相乗効果の段階が変われば(購入した人・商圏で競う他のプレイヤー)、購入のログの後に記録する。
  */
 export function buyProperty(
   state: GameState,
@@ -46,5 +48,6 @@ export function buyProperty(
     playerId,
     { kind: 'propertyBought', playerId, propertyId, price: property.price },
   );
+  next = logSynergyChanges(state, next);
   return { ok: true, state: next };
 }

@@ -41,6 +41,7 @@ data/ (編集対象データ) → rules/ (純粋関数) → game.ts (boardgame.i
 - **駅の `connectedStationIds` / `propertyIds` は手書きしない。** `sampleData.ts` の `buildStations` が routes / properties から自動導出する。マップ編集は `src/game/data/`(regions / stations / routes / properties / events)のみ変更する。
 - データ整合性は `schema.ts` の Zod スキーマ + `validateGameData`(ID 参照検査)で担保し、`__tests__/data.test.ts` が常時検証。データを編集したらこのテストが安全網になる。
 - 時間進行: 全プレイヤー手番一巡 = 1ヶ月(`settlement.ts` の `advanceMonth`)。月次処理で経済 modifier の期限切れ除去、3月末に年次決算(`settleYear`)で物件収益を支払う。経済イベントは適用時に期限付き `EconomicModifier` になり、収益率/評価額に倍率で効く。
+- 商圏・産業の相乗効果(`rules/synergy.ts`)は状態に保存せず、所有と経済イベントから毎回求める。収益率にだけ効き(評価額には効かない)、月末の計上・見込み・資産表示が同じ関数を使う。地域・業種・駅 ID だけで判定し、シナリオ固有の駅名をルールに書かない。購入・取引・破産のように所有者を替えるルールを足すときは `logSynergyChanges` で段階の変化を記録する。
 - 画面に結果を見せたいログには、`addLog` の最後の引数で小さな構造化データ `GameLogDetail`(種類・プレイヤー ID・金額・ID 参照のみ。`types.ts`)を添える。文言(`message`)は人が読むためのもので、画面の判定に使わない。
 - ログ ID・トレード ID は `GameState` 内のカウンタ(`nextLogId` / `nextTradeOfferId`)で採番する(純粋性維持のため `Date.now()` 等は使わない)。サイコロを振った回数 `diceRollCount` も同様のカウンタで、画面はこの値の変化でサイコロの演出を始める(出目が同じ振り直しでも区別できる)。
 

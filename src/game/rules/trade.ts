@@ -1,6 +1,7 @@
 import type { GameState, PlayerId, PropertyId, RuleResult, TradeOffer } from '../types';
 import { addLog, findPlayer, updatePlayer, updateProperty } from './helpers';
 import { recalculateAllNetWorth } from './settlement';
+import { logSynergyChanges } from './synergy';
 
 export interface TradeOfferInput {
   fromPlayerId: PlayerId;
@@ -137,7 +138,7 @@ export function validateTradeAcceptance(state: GameState, offerId: string): stri
   return null;
 }
 
-/** オファーを受諾し、現金と物件所有権を交換する */
+/** オファーを受諾し、現金と物件所有権を交換する。相乗効果の段階が変われば記録する */
 export function acceptTradeOffer(state: GameState, offerId: string): RuleResult {
   const invalid = validateTradeAcceptance(state, offerId);
   if (invalid !== null) {
@@ -176,6 +177,7 @@ export function acceptTradeOffer(state: GameState, offerId: string): RuleResult 
     status: 'accepted',
     offer: { ...offer, status: 'accepted' },
   });
+  next = logSynergyChanges(state, next);
   return { ok: true, state: next };
 }
 

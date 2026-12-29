@@ -9,6 +9,7 @@ import {
 } from './economy';
 import { updateEconomicNews } from './news';
 import { fluctuatePropertyPrices } from './propertyValuation';
+import { evaluateSynergies } from './synergy';
 
 // 総資産の計算は評価額の計算と一緒に economy.ts に置く(経済イベントの適用時にも再計算するため)。
 // 決算まわりから使う既存の呼び出しのために、ここからも公開する
@@ -26,15 +27,28 @@ export function settleMonth(state: GameState): GameState {
   return next;
 }
 
-/** 月末の所有者に当月分を帰属させる。翌月の効果失効・価格改定より先に1回だけ行う。 */
+/**
+ * 月末の所有者に当月分を帰属させる。翌月の効果失効・価格改定より先に1回だけ行う。
+ * 相乗効果は月末の所有の組み合わせと、その月に効いている経済イベント(停止)で決まる。
+ */
 function accrueMonthlyIncome(state: GameState): GameState {
-  const players = state.players.map((player) => {
+  const synergies = evaluateSynergies(state);
+  const players = state.players.map((player, index) => {
     if (player.status.bankrupt || !player.ownedPropertyIds.length) return player;
+    const { bonusByProperty } = synergies[index];
     const monthlyTwelfths = player.ownedPropertyIds.reduce((sum, id) => {
       const property = state.properties.find((p) => p.id === id);
       const station = property && findStation(state, property.stationId);
       if (!property || !station) return sum;
-      return sum + calculatePropertyIncome(property, station.regionId, state.economicState);
+      return (
+        sum +
+        calculatePropertyIncome(
+          property,
+          station.regionId,
+          state.economicState,
+          bonusByProperty[id] ?? 0,
+        )
+      );
     }, 0);
     return { ...player, accruedIncomeTwelfths: player.accruedIncomeTwelfths + monthlyTwelfths };
   });

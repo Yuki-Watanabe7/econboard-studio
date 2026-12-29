@@ -4,6 +4,7 @@ import type { ItemActionAvailability } from '../game/rules/turnActions';
 import type { GameState, StationId } from '../game/types';
 import { getGameScenario } from '../game/scenarios';
 import { ModifierTags } from './assets/PropertyFacts';
+import { SynergyChip } from './assets/SynergyFacts';
 import { CategoryBadge } from './art/CategoryArt';
 import { PlayerTag } from './art/PlayerPiece';
 import { STATION_TYPE_STYLES, formatMoney, formatPercent } from './constants';
@@ -13,6 +14,7 @@ import type { RouteModel } from './map/routeModel';
 import { normalizeSearchText } from './map/search';
 import { buildEdgeLineIndex, buildTravelLegs } from './map/travel';
 import { LineBadge } from './RouteLayer';
+import { formatSignedMoney } from './results/results';
 import { StationMarkIcon } from './StationMark';
 import { Die } from './turn/Die';
 
@@ -359,6 +361,8 @@ export function ArrivalDetails({
                   modifiers,
                   outlook,
                   shortfall,
+                  synergyBonus,
+                  synergyGain,
                 }) => {
                   const owner = G.players.find((p) => p.id === property.ownerPlayerId);
                   return (
@@ -366,6 +370,15 @@ export function ArrivalDetails({
                       <th scope="row">
                         <span className="arrival-property">{property.name}</span>
                         <CategoryBadge category={property.category} />
+                        <SynergyChip
+                          bonus={synergyBonus}
+                          prefix={property.ownerPlayerId === null ? '買うと相乗' : '相乗'}
+                          title={
+                            property.ownerPlayerId === null
+                              ? `買うと商圏・産業の相乗効果がつく(保有物件を含む年換算収益 ${formatSignedMoney(synergyGain)})`
+                              : '商圏・産業の相乗効果による収益の加算'
+                          }
+                        />
                         <ModifierTags
                           appraisal={{ news, modifiers }}
                           economicEvents={getGameScenario(G).economicEvents}

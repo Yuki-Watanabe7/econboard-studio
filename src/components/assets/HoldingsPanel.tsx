@@ -7,6 +7,7 @@ import { formatMoney, playerColor } from '../constants';
 import { Icon } from '../Icon';
 import { assetBar } from './assets';
 import { ModifierTags, MoneyGlossary, PriceTrendTag } from './PropertyFacts';
+import { HoldingsSynergy, SynergyChip, SynergyGlossary } from './SynergyFacts';
 
 interface HoldingsPanelProps {
   /** 画面に見せている状態 */
@@ -24,7 +25,8 @@ interface HoldingsPanelProps {
 
 /**
  * 「資産」パネル。上に全員の順位(総資産を現金・未入金収益・物件の評価額に分けた棒)、下に選んだプレイヤーの
- * 保有物件(駅・業種・評価額・3月末までの収益・経済イベントの影響)を出す。物件の駅は地図で確かめられる。
+ * 相乗効果(商圏・産業の成立状況)と保有物件(駅・業種・評価額・3月末までの収益・相乗効果・経済イベントの影響)を出す。
+ * 物件の駅は地図で確かめられる。
  * 金額はすべてルール層の集計(buildHoldings)のままで、プレイヤー表示の総資産・順位と一致する。
  */
 export function HoldingsPanel({
@@ -126,6 +128,7 @@ export function HoldingsPanel({
               <dd className="is-income">{formatMoney(selected.expectedPayout)}</dd>
             </div>
           </dl>
+          <HoldingsSynergy G={G} holdings={selected} economicEvents={economicEvents} />
           {selected.properties.length === 0 ? (
             <p className="muted">
               {selected.bankrupt
@@ -161,6 +164,7 @@ export function HoldingsPanel({
                       </span>
                     </div>
                     <div className="holding-tags">
+                      <SynergyChip bonus={a.synergyBonus} />
                       <PriceTrendTag appraisal={a} withLabel />
                       <ModifierTags appraisal={a} economicEvents={economicEvents} compact />
                     </div>
@@ -169,6 +173,7 @@ export function HoldingsPanel({
               ))}
             </ul>
           )}
+          <SynergyGlossary />
           <MoneyGlossary />
         </section>
       )}

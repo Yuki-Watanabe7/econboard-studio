@@ -281,7 +281,8 @@ export type GameLogType =
   | 'economy'
   | 'destination'
   | 'cashEvent'
-  | 'item';
+  | 'item'
+  | 'synergy';
 
 /**
  * ログに添える構造化した結果。画面が「誰に何が起きたか・いくら動いたか」を、
@@ -333,6 +334,21 @@ export type GameLogDetail =
     }
   /** 破産して脱落した */
   | { kind: 'bankrupt'; playerId: PlayerId; releasedPropertyIds: PropertyId[] }
+  /**
+   * 購入・取引・破産で所有者が替わり、商圏・産業の相乗効果の段階が変わった(rules/synergy.ts)。
+   * before / after は加算率(0.1 = +10%)。suspended は変化後に経済イベントで止まっていること
+   */
+  | {
+      kind: 'synergy';
+      changes: {
+        playerId: PlayerId;
+        kind: 'area' | 'industry';
+        id: string;
+        before: number;
+        after: number;
+        suspended: boolean;
+      }[];
+    }
   /** 年次・終了時決算で確定済みの物件収益を受け取った(1人1件) */
   | { kind: 'propertyIncome'; playerId: PlayerId; amount: number; year: number; early: boolean }
   /** 年次の物件価格改定(件数と平均の変動率) */

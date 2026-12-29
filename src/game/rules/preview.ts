@@ -8,6 +8,8 @@ import {
 } from './economy';
 import { forecastForProperty } from './news';
 import { findPlayer, findStation } from './helpers';
+import { previewPurchaseSynergy } from './holdings';
+import { evaluatePlayerSynergies } from './synergy';
 
 /**
  * 物件を今の所持金で買えるかの目安。
@@ -29,6 +31,13 @@ export interface PropertyPreview {
   outlook: PurchaseOutlook;
   /** outlook が short のときの不足額。それ以外は 0 */
   shortfall: number;
+  /**
+   * このプレイヤーにとっての相乗効果の加算率(未所有なら買った場合、自分の物件なら今。他の人の物件は 0)。
+   * income・forecast は所有者を問わない値で、相乗効果を含めない
+   */
+  synergyBonus: number;
+  /** 未所有の物件を買った場合に、相乗効果で増える年換算収益(保有物件への波及を含む。それ以外は 0) */
+  synergyGain: number;
 }
 
 export interface ArrivalPreview {
@@ -58,6 +67,7 @@ export function buildArrivalPreview(
   const player = findPlayer(state, playerId);
   if (!station || !player) return null;
 
+  const ownSynergies = evaluatePlayerSynergies(state, playerId);
   const properties = state.properties
     .filter((p) => p.stationId === station.id)
     .map((property): PropertyPreview => {
@@ -71,6 +81,14 @@ export function buildArrivalPreview(
       if (property.ownerPlayerId === playerId) outlook = 'ownedBySelf';
       else if (property.ownerPlayerId !== null) outlook = 'ownedByOther';
       else outlook = player.cash >= property.price ? 'affordable' : 'short';
+      const purchase =
+        property.ownerPlayerId === null
+          ? previewPurchaseSynergy(state, playerId, property.id)
+          : null;
+      const synergyBonus =
+        property.ownerPlayerId === playerId
+          ? (ownSynergies.bonusByProperty[property.id] ?? 0)
+          : (purchase?.bonus ?? 0);
       return {
         property,
         effectiveYieldRate: property.baseYieldRate * multiplier,
@@ -80,6 +98,8 @@ export function buildArrivalPreview(
         news: forecastForProperty(state, station.regionId, property.category),
         outlook,
         shortfall: outlook === 'short' ? property.price - player.cash : 0,
+        synergyBonus,
+        synergyGain: purchase?.synergyGain ?? 0,
       };
     });
 

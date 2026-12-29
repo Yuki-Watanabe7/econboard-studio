@@ -2989,6 +2989,175 @@ input {
   display: none;
 }
 
+/* 商圏・産業の相乗効果(購入カード・資産パネル・移動先の候補) */
+.synergy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border: 1px solid rgba(63, 191, 134, 0.45);
+  border-radius: 999px;
+  background: rgba(63, 191, 134, 0.12);
+  color: var(--positive);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.purchase-synergy,
+.holdings-synergy {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius-sm);
+  background: var(--ink-900);
+}
+
+.holdings-synergy {
+  margin-bottom: 10px;
+}
+
+.purchase-synergy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.purchase-synergy-head .figure-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.holdings-synergy-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.holdings-synergy-head .sheet-count {
+  margin-left: auto;
+}
+
+.synergy-rows {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.synergy-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 0.8rem;
+}
+
+.synergy-kind {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-700);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.synergy-kind--area {
+  background: rgba(47, 111, 237, 0.22);
+  color: #a9c2ff;
+}
+
+.synergy-kind--industry {
+  background: rgba(240, 185, 74, 0.16);
+  color: var(--gold-strong);
+}
+
+.synergy-name {
+  font-weight: 700;
+  min-width: 0;
+}
+
+.synergy-status {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.synergy-status .figure-note {
+  display: block;
+  margin-left: 0;
+}
+
+.synergy-row--active .synergy-status {
+  color: var(--positive);
+}
+
+.synergy-row--pending .synergy-status {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.synergy-row--blocked .synergy-status,
+.synergy-row--suspended .synergy-status {
+  color: var(--negative);
+}
+
+.synergy-competition {
+  grid-column: 2 / -1;
+  color: var(--text-faint);
+  font-size: 0.72rem;
+}
+
+.synergy-changes {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.synergy-changes .is-up {
+  color: var(--positive);
+}
+
+.synergy-changes .is-down {
+  color: var(--negative);
+}
+
+.purchase-synergy-gain {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.synergy-pending {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.synergy-pending .figure-label {
+  display: inline;
+  margin-right: 6px;
+}
+
+.synergy-groups {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+
 /* 盤面の駅情報の物件一覧(盤面の玉と同じ順・同じ色) */
 .station-props {
   margin-top: 8px;
