@@ -26,7 +26,7 @@ export const STATION_TYPE_STYLES: Record<
   event: {
     label: '経済イベント',
     color: '#e0a106',
-    description: '到着すると経済ニュースが発生',
+    description: '発生中を除く経済イベントを抽選。予兆が早く実現することもあります',
   },
   cashEvent: {
     label: '所持金イベント',

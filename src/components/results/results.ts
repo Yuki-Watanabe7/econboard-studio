@@ -154,26 +154,31 @@ function targetLabel(state: GameState, effect: EconomicEffect): string {
   return categoryStyle(effect.target.id).label;
 }
 
-/** 経済イベントの効果と期限の札 */
-function economicTags(
-  state: GameState,
-  event: EconomicEvent,
-  expiresAfter: { year: number; month: number } | null,
-): ResultTag[] {
+/** 発生時と予兆で、対象・倍率の表記をそろえる。 */
+export function effectTags(effects: EconomicEffect[], state?: GameState): ResultTag[] {
   const tags: ResultTag[] = [];
-  for (const effect of event.effects) {
-    const target = targetLabel(state, effect);
+  for (const effect of effects) {
+    const target = state ? targetLabel(state, effect) + 'の' : '';
     for (const [label, multiplier] of [
       ['収益', effect.yieldMultiplier],
       ['評価額', effect.valueMultiplier],
     ] as const) {
       if (multiplier === undefined || multiplier === 1) continue;
       tags.push({
-        text: `${target}の${label} ${formatMultiplier(multiplier)}`,
+        text: `${target}${label} ${formatMultiplier(multiplier)}`,
         trend: multiplier > 1 ? 'up' : 'down',
       });
     }
   }
+  return tags;
+}
+
+export function economicTags(
+  state: GameState,
+  event: EconomicEvent,
+  expiresAfter: { year: number; month: number } | null,
+): ResultTag[] {
+  const tags = effectTags(event.effects, state);
   tags.push({
     text:
       expiresAfter === null
@@ -310,7 +315,12 @@ export function buildResultRows(
           baseRow(log, detail.kind, {
             tone: 'news',
             art: { type: 'icon', icon: 'news' },
-            kicker: '経済ニュース',
+            kicker:
+              detail.forecastResult === 'early'
+                ? '予兆が早期に実現'
+                : detail.forecastResult
+                  ? '予兆が実現'
+                  : '経済ニュース',
             title: event?.name ?? log.message,
             notes: event ? [event.description] : [],
             tags: event ? economicTags(after, event, detail.expiresAfter) : [],

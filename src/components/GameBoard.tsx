@@ -17,6 +17,7 @@ import { HoldingsPanel } from './assets/HoldingsPanel';
 import { StationProperties } from './assets/StationProperties';
 import { DebugPanel } from './DebugPanel';
 import { GameHeader } from './GameHeader';
+import { EconomicNews } from './EconomicNews';
 import { GameLog } from './GameLog';
 import { GameOverPanel } from './GameOverPanel';
 import { ItemPanel } from './ItemPanel';
@@ -311,6 +312,9 @@ export function GameBoard({
   } else if (atShop) {
     badges.items = { text: '店', alert: canShop };
   }
+  if (shown.economicState.forecast && !shown.gameOver) {
+    badges.news = { text: '予兆', alert: true };
+  }
   if (tradeActions.pending) badges.trade = { text: '!', alert: true };
   if (choosing)
     badges.move = { text: String(G.reachableStationIds.length), alert: !selectedCandidate };
@@ -498,6 +502,7 @@ export function GameBoard({
                 onReject={(offerId) => act(() => moves.rejectTradeOffer(offerId))}
               />
             ))}
+          {sideTab === 'news' && <EconomicNews state={shown} logs={shownLogs} />}
           {sideTab === 'log' && <GameLog logs={shownLogs} />}
         </SidePanel>
       </div>

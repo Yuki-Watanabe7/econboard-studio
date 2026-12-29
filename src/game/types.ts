@@ -211,6 +211,8 @@ export interface EconomicEvent {
   id: EconomicEventId;
   name: string;
   description: string;
+  /** 発表前の架空の見出し。省略するとイベント駅でのみ発生する */
+  forecastHeadline?: string;
   effects: EconomicEffect[];
   /** 効果の持続月数。null なら永続 */
   durationMonths: number | null;
@@ -228,6 +230,8 @@ export interface EconomicModifier {
 
 export interface EconomicState {
   activeModifiers: EconomicModifier[];
+  /** 発表中の予兆。判定までは倍率・資産・収益見込みに含めない */
+  forecast?: { eventId: EconomicEventId; due: { year: number; month: number } } | null;
 }
 
 /**
@@ -295,6 +299,7 @@ export type GameLogDetail =
    */
   | {
       kind: 'economicEvent';
+      forecastResult?: 'early' | 'realized';
       eventId: EconomicEventId;
       expiresAfter: { year: number; month: number } | null;
       impacts: { playerId: PlayerId; propertyCount: number; netWorthChange: number }[];

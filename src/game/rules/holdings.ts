@@ -16,6 +16,7 @@ import {
   getValueMultiplier,
   getYieldMultiplier,
 } from './economy';
+import { forecastForProperty } from './news';
 import { findStation } from './helpers';
 import { GROWTH_DRIFT, RISK_AMPLITUDE } from './propertyValuation';
 import { buildFinalRanking } from './settlement';
@@ -53,6 +54,7 @@ export interface PropertyAppraisal {
   income: number;
   /** 今月から3月末までの収益見込み。個別表示はG、合算には丸める前の値を使う */
   forecast: number;
+  news: ReturnType<typeof forecastForProperty>;
   forecastTwelfths: number;
   /** 次の価格改定の成長率と振れ幅。最終年は改定なし */
   revision: { drift: number; amplitude: number } | null;
@@ -97,6 +99,7 @@ export function appraiseProperty(
     forecastTwelfths,
     forecast: Math.round(forecastTwelfths / 12),
     baseIncome: Math.round(property.price * property.baseYieldRate),
+    news: forecastForProperty(state, station.regionId, property.category),
     modifiers: getModifiersFor(economicState, station.regionId, property.category),
   };
 }

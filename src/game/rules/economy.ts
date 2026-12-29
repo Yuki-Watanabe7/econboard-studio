@@ -14,8 +14,8 @@ import { addLog, findStation } from './helpers';
 
 export { addMonths, compareYearMonth };
 
-function modifierApplies(
-  modifier: EconomicModifier,
+function effectApplies(
+  modifier: Pick<EconomicModifier, 'target'>,
   regionId: RegionId,
   category: Property['category'],
 ): boolean {
@@ -31,7 +31,7 @@ export function getModifiersFor(
   regionId: RegionId,
   category: Property['category'],
 ): EconomicModifier[] {
-  return economicState.activeModifiers.filter((m) => modifierApplies(m, regionId, category));
+  return economicState.activeModifiers.filter((m) => effectApplies(m, regionId, category));
 }
 
 /** その物件に効いている収益率倍率(該当 modifier の積) */
@@ -41,7 +41,7 @@ export function getYieldMultiplier(
   category: Property['category'],
 ): number {
   return economicState.activeModifiers
-    .filter((m) => modifierApplies(m, regionId, category))
+    .filter((m) => effectApplies(m, regionId, category))
     .reduce((acc, m) => acc * m.yieldMultiplier, 1);
 }
 
@@ -52,7 +52,7 @@ export function getValueMultiplier(
   category: Property['category'],
 ): number {
   return economicState.activeModifiers
-    .filter((m) => modifierApplies(m, regionId, category))
+    .filter((m) => effectApplies(m, regionId, category))
     .reduce((acc, m) => acc * m.valueMultiplier, 1);
 }
 
@@ -122,15 +122,29 @@ export function recalculateAllNetWorth(state: GameState): GameState {
   };
 }
 
-/** 効果の対象(地域・業種)に当たる物件か */
-function effectTargetsProperty(
+/** 予兆と発生後の影響集計で同じ地域・業種の判定を使う。 */
+export function effectsForProperty(
   event: EconomicEvent,
   regionId: RegionId,
   category: Property['category'],
-): boolean {
-  return event.effects.some((effect) =>
-    effect.target.type === 'region' ? effect.target.id === regionId : effect.target.id === category,
-  );
+) {
+  return event.effects.filter((effect) => effectApplies(effect, regionId, category));
+}
+
+/** イベント駅と予兆で共通の一様抽選。 */
+export function selectEconomicEvent(
+  events: EconomicEvent[],
+  random: () => number,
+): EconomicEvent | null {
+  if (events.length === 0) {
+    return null;
+  }
+  const index = Math.min(Math.floor(random() * events.length), events.length - 1);
+  return events[index];
+}
+
+export function isEventActive(state: GameState, event: EconomicEvent) {
+  return state.economicState.activeModifiers.some((m) => m.sourceEventId === event.id);
 }
 
 /**
@@ -144,10 +158,17 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
     return { ok: false, reason: `イベント ${event.id} に効果が定義されていない` };
   }
 
+  if (isEventActive(state, event)) {
+    return { ok: false, reason: `${event.name} はすでに発生中` };
+  }
+  const now = { year: state.currentYear, month: state.currentMonth };
+  const forecast = state.economicState.forecast;
+  let forecastResult: 'early' | 'realized' | undefined;
+  if (forecast?.eventId === event.id) {
+    forecastResult = compareYearMonth(now, forecast.due) < 0 ? 'early' : 'realized';
+  }
   const expiresAfter =
-    event.durationMonths === null
-      ? null
-      : addMonths({ year: state.currentYear, month: state.currentMonth }, event.durationMonths - 1);
+    event.durationMonths === null ? null : addMonths(now, event.durationMonths - 1);
 
   const modifiers: EconomicModifier[] = event.effects.map((effect) => ({
     sourceEventId: event.id,
@@ -161,6 +182,7 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
     ...state,
     economicState: {
       ...state.economicState,
+      forecast: forecastResult ? null : (forecast ?? null),
       activeModifiers: [...state.economicState.activeModifiers, ...modifiers],
     },
   };
@@ -172,7 +194,9 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
       const property = state.properties.find((p) => p.id === propertyId);
       const station = property && findStation(state, property.stationId);
       return (
-        !!property && !!station && effectTargetsProperty(event, station.regionId, property.category)
+        !!property &&
+        !!station &&
+        effectsForProperty(event, station.regionId, property.category).length > 0
       );
     }).length;
     if (propertyCount === 0) continue;
@@ -185,12 +209,20 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
     });
   }
 
+  const prefix =
+    forecastResult === 'early' ? '予兆が早期に実現・' : forecastResult ? '予兆が実現・' : '';
   next = addLog(
     next,
     'economy',
-    `経済イベント発生: ${event.name} — ${event.description}`,
+    `${prefix}経済イベント発生: ${event.name} — ${event.description}`,
     undefined,
-    { kind: 'economicEvent', eventId: event.id, expiresAfter, impacts },
+    {
+      kind: 'economicEvent',
+      eventId: event.id,
+      expiresAfter,
+      impacts,
+      ...(forecastResult ? { forecastResult } : {}),
+    },
   );
   return { ok: true, state: next };
 }

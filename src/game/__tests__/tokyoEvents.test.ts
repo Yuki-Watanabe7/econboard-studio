@@ -98,27 +98,32 @@ describe('東京地下鉄のイベント', () => {
     }
   });
 
+  // 駅で起きた効果だけを追うため、後続の予兆は判定で外す。3月末の価格改定は従来の中立値。
+  function advanceWithoutNews(state: GameState) {
+    return advanceMonth(state, () => (state.currentMonth === 3 ? 0.5 : 0.99));
+  }
+
   it('4月の朝市が9月末に終わっても、最初の6ヶ月の収益が予想と入金に残る', () => {
     const owns = giveProperty(initial, '0', 'G16-hostel');
     let state = arrive(owns, 'event', 'tokyo-ev-morning-market');
     // 429G × 6/12 + 390G × 6/12
     expect(buildHoldings(state)[0].expectedPayout).toBe(410);
-    for (let i = 0; i < 6; i++) state = advanceMonth(state, () => 0.5);
+    for (let i = 0; i < 6; i++) state = advanceWithoutNews(state);
     expect(state.economicState.activeModifiers).toHaveLength(0);
     expect(buildHoldings(state)[0]).toMatchObject({ accruedIncome: 215, expectedPayout: 410 });
-    for (let i = 0; i < 6; i++) state = advanceMonth(state, () => 0.5);
+    for (let i = 0; i < 6; i++) state = advanceWithoutNews(state);
     expect(state.players[0].cash).toBe(INITIAL_CASH + 410);
   });
 
   it('10月の台東区の朝市は1月をまたいで3月決算まで効き、次の4月に終了する', () => {
     const ownsHostel = giveProperty(initial, '0', 'G16-hostel');
     let state = arrive({ ...ownsHostel, currentMonth: 10 }, 'event', 'tokyo-ev-morning-market');
-    for (let i = 0; i < 5; i++) state = advanceMonth(state, () => 0.5);
+    for (let i = 0; i < 5; i++) state = advanceWithoutNews(state);
     expect(state.currentMonth).toBe(3);
     expect(state.currentYear).toBe(1);
     expect(buildHoldings(state)[0].expectedPayout).toBe(215);
     expect(state.players[0].cash).toBe(INITIAL_CASH);
-    state = advanceMonth(state, () => 0.5);
+    state = advanceWithoutNews(state);
     expect(state.players[0].cash).toBe(INITIAL_CASH + 215); // 上野の宿の年換算390G × 1.1 × 6/12
     expect(state.currentYear).toBe(2);
     expect(state.currentMonth).toBe(4);
@@ -166,7 +171,7 @@ describe('東京地下鉄のイベント', () => {
         numPlayers: 2,
       });
       client.moves.rollAndMove();
-      const { reachableStationIds } = client.getState()!.G;
+      const { reachableStationIds, logs } = client.getState()!.G;
       const station = tokyo.map.stations.find(
         (s) => s.stationType === kind && reachableStationIds.includes(s.id),
       )!;
@@ -175,7 +180,9 @@ describe('東京地下鉄のイベント', () => {
       const state = client.getState()!.G;
       expect(state.players[0].currentStationId).toBe(station.id);
       const pool = kind === 'event' ? tokyo.economicEvents : tokyo.cashEvents;
-      const log = state.logs.find((l) => l.type === (kind === 'event' ? 'economy' : 'cashEvent'));
+      const log = state.logs
+        .slice(logs.length)
+        .find((l) => l.type === (kind === 'event' ? 'economy' : 'cashEvent'));
       expect(pool.some((e) => log?.message.includes(e.name))).toBe(true);
     },
   );

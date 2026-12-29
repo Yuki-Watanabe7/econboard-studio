@@ -2017,6 +2017,7 @@ input {
 
 .side-rail {
   display: flex;
+  overflow-y: auto;
   flex-direction: column;
   gap: 4px;
   width: 66px;
@@ -2024,6 +2025,7 @@ input {
 }
 
 .side-rail-tab {
+  flex-shrink: 0;
   position: relative;
   flex-direction: column;
   gap: 2px;
@@ -2316,6 +2318,40 @@ input {
 }
 
 /* 経済イベントの影響(イベント名・効果・期限) */
+.news-indicator {
+  display: inline-block;
+  margin-inline-start: 3px;
+  padding: 1px 5px;
+  border: 1px dashed currentColor;
+  border-radius: var(--radius-sm);
+  color: #a6d9ff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: normal;
+}
+
+.news-outlook,
+.news-event {
+  background: var(--ink-800);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 8px;
+  font-size: 0.83rem;
+  line-height: 1.6;
+}
+
+.news-outlook {
+  border-left: 3px solid #a6d9ff;
+}
+
+.news-outlook strong {
+  color: #a6d9ff;
+}
+
+.news-outlook p {
+  margin: 6px 0;
+}
+
 .modifier-tags {
   display: flex;
   flex-wrap: wrap;
@@ -2998,6 +3034,10 @@ input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.station-news {
+  grid-column: 3 / -1;
 }
 
 .station-props-figures {

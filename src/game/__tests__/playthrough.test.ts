@@ -282,7 +282,8 @@ describe('再プレイ', () => {
     const again = replay.getState()!.G;
     expect(again.properties.every((p) => p.price === p.basePrice)).toBe(true);
     expect(again.properties).toEqual(getScenario('tokyo-subway').properties);
-    // 同じシード・同じ行動選択で、購入、乱数を使う年次改定、最終順位まで再現する。
+    // 予兆の抽選、購入、年次改定、最終順位まで同じシード・行動で再現する。
+    expect(first.getState()!.G.logs.some((entry) => entry.message.includes('予兆'))).toBe(true);
     playToEnd(replay);
     expect(replay.getState()!.G).toEqual(first.getState()!.G);
   });

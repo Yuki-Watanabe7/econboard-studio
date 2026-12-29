@@ -226,7 +226,12 @@ describe('結果の行(buildResultRows)', () => {
 
   it('年次決算は1行にまとめて物件価格の改定を添え、最終年ならゲーム終了の行が続く', () => {
     let start = giveProperty(setupState(), '0', 'prop-central-hotel');
-    start = { ...recalculateAllNetWorth(start), currentMonth: 3 };
+    // 3月の決算だけを検証するため、開始月の予兆を解除する。
+    start = {
+      ...recalculateAllNetWorth(start),
+      currentMonth: 3,
+      economicState: { activeModifiers: [] },
+    };
     const midGame = advanceMonth(start, () => 0.5);
     const rows = rowsOf(start, midGame);
     expect(rows.map((r) => r.kind)).toEqual(['propertyIncome']);
@@ -237,7 +242,7 @@ describe('結果の行(buildResultRows)', () => {
 
     // 2月末までの11ヶ月分は総資産に入っている。決算で増える総資産は3月の45Gだけ。
     let before = { ...start, currentMonth: 4, gameLengthYears: 1 };
-    for (let i = 0; i < 11; i++) before = advanceMonth(before, () => 0.5);
+    for (let i = 0; i < 11; i++) before = advanceMonth(before, () => 0.99);
     const lastYear = advanceMonth(before, () => 0.5);
     const final = rowsOf(before, lastYear);
     expect(final.map((r) => r.kind)).toEqual(['propertyIncome', 'gameOver']);

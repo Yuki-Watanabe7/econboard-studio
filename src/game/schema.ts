@@ -73,6 +73,7 @@ export const economicEventSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   description: z.string(),
+  forecastHeadline: z.string().trim().min(1).optional(),
   effects: z.array(economicEffectSchema).min(1),
   durationMonths: z.number().int().positive().nullable(),
 });

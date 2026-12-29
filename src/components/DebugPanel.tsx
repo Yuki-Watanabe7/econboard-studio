@@ -1,3 +1,4 @@
+import { isEventActive } from '../game/rules/economy';
 import type { GameState } from '../game/types';
 import { getGameScenario } from '../game/scenarios';
 import { Icon } from './Icon';
@@ -51,7 +52,7 @@ export function DebugPanel({
                 key={event.id}
                 onClick={() => onTriggerEvent(event.id)}
                 title={event.description}
-                disabled={G.gameOver}
+                disabled={G.gameOver || isEventActive(G, event)}
               >
                 {event.name}
               </button>

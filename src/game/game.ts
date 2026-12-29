@@ -79,7 +79,7 @@ const endTurnMove: Move<GameState> = ({ G, ctx, events, random }) => {
   // 手番は必ず「サイコロ → 移動 → (任意で購入等) → ターン終了」の順に進む(issue #3)。
   if (G.turnStage !== 'arrived') return INVALID_MOVE;
   const isLastPlayerInRound = ctx.playOrderPos === ctx.numPlayers - 1;
-  // 乱数は年度末の物件価格改定(fluctuatePropertyPrices)に使われる
+  // 乱数は経済ニュースと年度末の物件価格改定(fluctuatePropertyPrices)に使われる
   const result = endPlayerTurn(G, isLastPlayerInRound, () => random.Number());
   if (!result.ok) return INVALID_MOVE;
   // 最終年の年次決算でゲームが終了した場合は手番を回さない
@@ -113,7 +113,7 @@ const rejectTradeOfferMove: Move<GameState> = ({ G }, offerId: string) => {
   return result.state;
 };
 
-/** 開発用: 任意のイベントを手動発火する(通常のゲーム内発生はイベント駅到着時 → moveTo) */
+/** 開発用: 経済イベントを手動発火する(通常はイベント駅への到着時と予兆の実現時に発生) */
 const triggerEconomicEvent: Move<GameState> = ({ G }, eventId: string) => {
   if (G.gameOver) return INVALID_MOVE;
   const event = getGameScenario(G).economicEvents.find((e) => e.id === eventId);
@@ -173,7 +173,7 @@ export const EconBoardGame: Game<GameState> = {
   name: 'econboard',
 
   // setupData でシナリオ・ゲーム年数等を注入する(セットアップ画面の選択は setup.ts の toInitialStateOptions で変換)
-  // 乱数は最初の目的地の抽選に使う
+  // 乱数は最初の目的地と予兆の抽選に使う
   setup: ({ ctx, random }, setupData?: InitialStateOptions) =>
     createInitialState(ctx.numPlayers, setupData, () => random.Number()),
 

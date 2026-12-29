@@ -7,6 +7,7 @@ import {
   expireModifiers,
   recalculateAllNetWorth,
 } from './economy';
+import { updateEconomicNews } from './news';
 import { fluctuatePropertyPrices } from './propertyValuation';
 
 // 総資産の計算は評価額の計算と一緒に economy.ts に置く(経済イベントの適用時にも再計算するため)。
@@ -129,7 +130,7 @@ export function finalizeGame(state: GameState): GameState {
  * 最終年(gameLengthYears 年目)の年次決算後は年を繰り上げずゲームを終了する。
  * 価格改定は「翌年の価格」を決める処理のため、ゲームが終了する年には行わない
  * (最終順位が最後の決断の後の運だけで動くのを避ける)。
- * 乱数は価格改定に使う(rollDice と同様に注入してテスト可能にする)。
+ * 乱数は価格改定と経済ニュースに使う(rollDice と同様に注入してテスト可能にする)。
  */
 export function advanceMonth(state: GameState, random: () => number): GameState {
   if (state.gameOver) return state;
@@ -140,7 +141,8 @@ export function advanceMonth(state: GameState, random: () => number): GameState 
     next = fluctuatePropertyPrices(next, random);
   }
   const { year, month } = addMonths({ year: state.currentYear, month: state.currentMonth }, 1);
-  return settleMonth({ ...next, currentYear: year, currentMonth: month });
+  next = settleMonth({ ...next, currentYear: year, currentMonth: month });
+  return updateEconomicNews(next, random);
 }
 
 /**
