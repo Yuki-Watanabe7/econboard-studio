@@ -1,6 +1,7 @@
 import { SETTLEMENT_MONTH, START_MONTH } from './rules/calendar';
 import type { GameState, ItemId, Player } from './types';
 import { DEFAULT_SCENARIO_ID, getScenario } from './scenarios';
+import { updateEconomicNews } from './rules/news';
 import { selectDestinationStation } from './rules/destination';
 import { grantItem } from './rules/items';
 
@@ -29,7 +30,7 @@ export interface InitialStateOptions {
 /**
  * 初期状態を生成する。
  * プレイヤー ID は boardgame.io の playerID('0', '1', ...)と一致させる。
- * 乱数は最初の目的地の抽選に使う(boardgame.io の setup から注入。既定は先頭候補固定)。
+ * 乱数は最初の目的地と予兆の抽選に使う(boardgame.io の setup から注入。既定は先頭候補固定)。
  */
 export function createInitialState(
   numPlayers: number,
@@ -90,7 +91,7 @@ export function createInitialState(
       },
     ],
     pendingTradeOffer: null,
-    economicState: { activeModifiers: [] },
+    economicState: { activeModifiers: [], forecast: null },
     currentDestinationStationId: destinationStationId,
     lastDiceRoll: null,
     lastDiceRolls: [],
@@ -112,5 +113,5 @@ export function createInitialState(
     }
   }
 
-  return state;
+  return updateEconomicNews(state, random);
 }

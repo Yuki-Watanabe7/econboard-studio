@@ -7,39 +7,17 @@ import type {
   PlayerId,
   RuleResult,
 } from '../types';
-import { applyEconomicEvent } from './economy';
+import { applyEconomicEvent, isEventActive, selectEconomicEvent } from './economy';
 import { applyCashEvent, selectCashEvent } from './cashEvents';
 import { acquireRandomItem } from './items';
-import { findPlayer, findStation } from './helpers';
+import { addLog, findPlayer, findStation } from './helpers';
 
-/**
- * 駅到着時のマス効果。
- *
- * movePlayer(移動そのもの)とは分離し、「到着した駅の種別に応じた効果」だけを扱う。
- * 乱数・イベント定義はともに引数で注入し、純粋関数性とテスト容易性を保つ。
- */
-
-/**
- * 発生させる経済イベントを1件選ぶ。イベントが未登録なら null。
- *
- * MVP では一様ランダム。将来、地域・駅種別・カテゴリに応じた重み付けを行う場合は
- * この関数に選択コンテキスト(到着駅など)を渡して拡張する。
- */
-export function selectEconomicEvent(
-  events: EconomicEvent[],
-  random: () => number,
-): EconomicEvent | null {
-  if (events.length === 0) {
-    return null;
-  }
-  const index = Math.min(Math.floor(random() * events.length), events.length - 1);
-  return events[index];
-}
+export { selectEconomicEvent };
 
 /**
  * プレイヤーの現在駅の種別に応じた到着効果を解決する。
  * - normal: 何もしない
- * - event: 登録済み経済イベントから1件を選んで適用する(未登録なら何もしない)
+ * - event: 発生中を除く経済イベントから1件を選んで適用する(候補がなければ追加効果なし)
  * - cashEvent: 登録済み所持金イベントから1件を選んで到着プレイヤーに適用する(未登録なら何もしない)
  * - item: 入手候補からランダムで1つを付与する(所持上限に達している場合は入手できない)
  * - shop: 到着時に自動発生する効果はない(購入は buyShopItem move による能動操作)
@@ -66,9 +44,16 @@ export function resolveStationArrival(
   }
 
   if (station.stationType === 'event') {
-    const event = selectEconomicEvent(events, random);
+    const event = selectEconomicEvent(
+      events.filter((e) => !isEventActive(state, e)),
+      random,
+    );
     if (!event) {
-      return { ok: true, state };
+      if (!events.length) return { ok: true, state };
+      return {
+        ok: true,
+        state: addLog(state, 'economy', 'イベント駅の出来事はすべて発生中。追加の効果なし。'),
+      };
     }
     return applyEconomicEvent(state, event);
   }

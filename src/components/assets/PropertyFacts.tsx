@@ -1,6 +1,7 @@
 import type { PropertyAppraisal } from '../../game/rules/holdings';
 import type { EconomicEvent, PlayerId } from '../../game/types';
 import { formatMoney, playerColor } from '../constants';
+import { ForecastTag } from '../EconomicNews';
 import { Icon } from '../Icon';
 import { describeModifiers, formatYield, priceTrend } from './assets';
 
@@ -38,15 +39,20 @@ export function ModifierTags({
   economicEvents,
   compact = false,
 }: {
-  appraisal: PropertyAppraisal;
+  appraisal: Pick<PropertyAppraisal, 'modifiers' | 'news'>;
   economicEvents: EconomicEvent[];
-  /** イベント名と期限を省き、効果だけを出す(狭い場所) */
+  /** イベント名を省く(狭い場所) */
   compact?: boolean;
 }) {
   const notes = describeModifiers(appraisal.modifiers, economicEvents);
-  if (notes.length === 0) return null;
+  if (notes.length === 0 && !appraisal.news) return null;
   return (
     <ul className={`modifier-tags ${compact ? 'modifier-tags--compact' : ''}`}>
+      {appraisal.news && (
+        <li>
+          <ForecastTag news={appraisal.news} />
+        </li>
+      )}
       {notes.map((note) => (
         <li
           key={note.key}
@@ -60,7 +66,7 @@ export function ModifierTags({
               {effect.text}
             </span>
           ))}
-          {!compact && <span className="modifier-tag-until">{note.until}</span>}
+          <span className="modifier-tag-until">{note.until}</span>
         </li>
       ))}
     </ul>
@@ -153,7 +159,7 @@ export function MoneyGlossary() {
           <dt>年換算収益</dt>
           <dd>
             価格×年収益率。その月の収益は、月末に持っている人の総資産に年換算額の1/12ずつ加わります。
-            3月末までの見込みは、今のイベントの期限を考慮した予想です。
+            3月末までの見込みは、発生中の効果を期限まで反映し、予兆は除いています。
           </dd>
         </div>
         <div>

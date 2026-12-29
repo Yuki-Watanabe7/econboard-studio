@@ -1,6 +1,12 @@
 import type { GameState, PlayerId, Property, Station, StationId, StationType } from '../types';
 import { calculateDestinationReward } from './destination';
-import { calculatePropertyIncome, forecastIncomeTwelfths, getYieldMultiplier } from './economy';
+import {
+  calculatePropertyIncome,
+  forecastIncomeTwelfths,
+  getModifiersFor,
+  getYieldMultiplier,
+} from './economy';
+import { forecastForProperty } from './news';
 import { findPlayer, findStation } from './helpers';
 
 /**
@@ -18,6 +24,8 @@ export interface PropertyPreview {
   /** 経済状態の倍率込みの年間収益 */
   income: number;
   forecast: number;
+  modifiers: ReturnType<typeof getModifiersFor>;
+  news: ReturnType<typeof forecastForProperty>;
   outlook: PurchaseOutlook;
   /** outlook が short のときの不足額。それ以外は 0 */
   shortfall: number;
@@ -68,6 +76,8 @@ export function buildArrivalPreview(
         effectiveYieldRate: property.baseYieldRate * multiplier,
         income,
         forecast: Math.round(forecastIncomeTwelfths(state, property, station.regionId) / 12),
+        modifiers: getModifiersFor(state.economicState, station.regionId, property.category),
+        news: forecastForProperty(state, station.regionId, property.category),
         outlook,
         shortfall: outlook === 'short' ? property.price - player.cash : 0,
       };

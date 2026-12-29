@@ -20,6 +20,12 @@ import { giveProperty, setupState } from './testUtils';
 // 価格改定用の固定乱数: 0.5 でノイズが 0 になり、期待成長率のみが効く
 const rand = () => 0.5;
 
+// 価格改定の振れ幅や入金額だけを比べるケースでは、予兆の判定を外れに固定する。
+// 3月末には判定が済んでいるので、改定時は指定された乱数をそのまま使う。
+function advanceWithoutSurprises(state: GameState, priceDraw = rand) {
+  return advanceMonth(state, state.currentMonth === 3 ? priceDraw : () => 0.99);
+}
+
 // 中央ベーカリー: 価格 1200G × 収益率 0.12 = 年間 144G
 const BAKERY = 'prop-central-bakery';
 const BAKERY_INCOME = 144;
@@ -51,7 +57,7 @@ describe('月末の収益と年度末の入金', () => {
     let state = giveProperty(setupState(), '0', BAKERY);
     state = giveProperty(state, '0', SEAFOOD);
     state = { ...state, currentMonth: month };
-    for (let i = 0; i < months; i++) state = advanceMonth(state, rand);
+    for (let i = 0; i < months; i++) state = advanceWithoutSurprises(state);
     const expected = Math.round(((BAKERY_INCOME + SEAFOOD_INCOME) * months) / 12);
     expect(state.players[0].cash).toBe(INITIAL_CASH + expected);
     expect(state.players[0].accruedIncomeTwelfths).toBe(0);
@@ -65,7 +71,7 @@ describe('月末の収益と年度末の入金', () => {
     const applied = applyEconomicEvent(owns, { ...boom, durationMonths: 2 });
     if (!applied.ok) throw new Error(applied.reason);
     let state = applied.state;
-    for (let i = 0; i < 11; i++) state = advanceMonth(state, rand);
+    for (let i = 0; i < 11; i++) state = advanceWithoutSurprises(state);
     expect(state.economicState.activeModifiers).toHaveLength(0);
     const player = state.players[0];
     expect(player.cash).toBe(INITIAL_CASH);
@@ -186,7 +192,7 @@ describe.each([
   }
 
   function finish(state: GameState, random = rand) {
-    while (!state.gameOver) state = advanceMonth(state, random);
+    while (!state.gameOver) state = advanceWithoutSurprises(state, random);
     return state.players[0].netWorth;
   }
 
@@ -208,7 +214,7 @@ describe.each([
   it('初年度の入金で買えるようになった物件に再投資すると3年目の総資産が増える', () => {
     let state = purchase(createInitialState(2, { scenarioId, gameLengthYears: 3 }), first);
     const cashBefore = state.players[0].cash;
-    for (let i = 0; i < 12; i++) state = advanceMonth(state, rand);
+    for (let i = 0; i < 12; i++) state = advanceWithoutSurprises(state);
     const price = state.properties.find((p) => p.id === second)!.price;
     expect(cashBefore).toBeLessThan(price);
     expect(state.players[0].cash).toBeGreaterThanOrEqual(price);
@@ -274,13 +280,17 @@ describe('advanceMonth', () => {
     );
     expect(december.economicState.activeModifiers[0].expiresAfter).toEqual({ year: 2, month: 4 });
     expect(buildHoldings(december)[0].expectedPayout).toBe(81); // 243 × 4/12
+    let draws = 0;
     const january = advanceMonth(december, () => {
-      throw new Error('12月に価格改定が走った');
+      draws++;
+      return rand();
     });
+    expect(draws).toBe(1); // 1月の予兆の抽選のみ
+    expect(january.properties).toEqual(december.properties);
     expect(january).toMatchObject({ currentYear: 1, currentMonth: 1 });
     expect(january.players[0].cash).toBe(INITIAL_CASH);
     expect(buildHoldings(january)[0]).toMatchObject({ accruedIncome: 20, expectedPayout: 81 });
-    const march = advanceMonth(advanceMonth(january, rand), rand);
+    const march = advanceWithoutSurprises(advanceWithoutSurprises(january));
     const april = advanceMonth(march, rand);
     expect(april).toMatchObject({ currentYear: 2, currentMonth: 4 });
     expect(april.players[0]).toMatchObject({ cash: INITIAL_CASH + 81, accruedIncomeTwelfths: 0 });

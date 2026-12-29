@@ -5,6 +5,7 @@ import { categoryStyle } from '../art/categories';
 import { PlayerTag } from '../art/PlayerPiece';
 import { formatMoney } from '../constants';
 import { summarizeOwnership } from '../map/markers';
+import { ForecastTag } from '../EconomicNews';
 import { OwnerPip } from './PropertyFacts';
 
 interface StationPropertiesProps {
@@ -68,6 +69,11 @@ export function StationProperties({ G, stationId, onShowHoldings }: StationPrope
                   <span className="muted">未所有</span>
                 )}
               </span>
+              {a.news && (
+                <span className="station-news">
+                  <ForecastTag news={a.news} />
+                </span>
+              )}
             </li>
           );
         })}

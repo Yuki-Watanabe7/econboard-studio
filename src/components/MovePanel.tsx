@@ -2,6 +2,8 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { buildArrivalPreview, type ArrivalPreview } from '../game/rules/preview';
 import type { ItemActionAvailability } from '../game/rules/turnActions';
 import type { GameState, StationId } from '../game/types';
+import { getGameScenario } from '../game/scenarios';
+import { ModifierTags } from './assets/PropertyFacts';
 import { CategoryBadge } from './art/CategoryArt';
 import { PlayerTag } from './art/PlayerPiece';
 import { STATION_TYPE_STYLES, formatMoney, formatPercent } from './constants';
@@ -177,7 +179,12 @@ export function MovePanel({
                     category={dominantCategory(p.properties.map((x) => x.property))}
                     size={22}
                   />
-                  <span className="candidate-name">{p.station.name}</span>
+                  <span className="candidate-name">
+                    {p.station.name}
+                    {p.properties.some((item) => item.news) && (
+                      <span className="news-indicator">予兆</span>
+                    )}
+                  </span>
                   <span className="candidate-facts">
                     {p.isDestination && (
                       <span className="chip chip--destination">
@@ -343,13 +350,27 @@ export function ArrivalDetails({
             </thead>
             <tbody>
               {preview.properties.map(
-                ({ property, effectiveYieldRate, income, forecast, outlook, shortfall }) => {
+                ({
+                  property,
+                  effectiveYieldRate,
+                  income,
+                  forecast,
+                  news,
+                  modifiers,
+                  outlook,
+                  shortfall,
+                }) => {
                   const owner = G.players.find((p) => p.id === property.ownerPlayerId);
                   return (
                     <tr key={property.id}>
                       <th scope="row">
                         <span className="arrival-property">{property.name}</span>
                         <CategoryBadge category={property.category} />
+                        <ModifierTags
+                          appraisal={{ news, modifiers }}
+                          economicEvents={getGameScenario(G).economicEvents}
+                          compact
+                        />
                       </th>
                       <td>{formatMoney(property.price)}</td>
                       <td title={`年換算収益 ${formatMoney(income)}`}>
