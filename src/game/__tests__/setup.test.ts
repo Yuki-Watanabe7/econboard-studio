@@ -67,9 +67,9 @@ describe('セットアップの選択肢', () => {
     expect(setup.numPlayers).toBe(4); // 元の設定は変更しない
   });
 
-  it('期間の月数は4月開始・最終年12月決算で数える(1年=9ヶ月、3年=33ヶ月)', () => {
-    expect(countGameMonths(1)).toBe(9);
-    expect(countGameMonths(3)).toBe(33);
+  it('期間の月数は4月開始・最終年3月決算で数える(1年=12ヶ月、3年=36ヶ月)', () => {
+    expect(countGameMonths(1)).toBe(12);
+    expect(countGameMonths(3)).toBe(36);
   });
 
   it('選択したシナリオと年数を初期状態とログに反映する', () => {
@@ -80,7 +80,7 @@ describe('セットアップの選択肢', () => {
     expect(state).toMatchObject({ scenarioId: 'tokyo-subway', gameLengthYears: 1 });
     expect(state.players).toHaveLength(3);
     expect(state.logs[0].message).toContain('東京地下鉄・3人プレイ・全1年');
-    expect(state.logs[0].message).toContain('1年目12月の年次決算');
+    expect(state.logs[0].message).toContain('1年目3月末の年次決算');
   });
 
   it('1以上の整数でないゲーム年数は開始時に拒否する', () => {
@@ -91,15 +91,17 @@ describe('セットアップの選択肢', () => {
 });
 
 describe('残り月数', () => {
-  it('現在の月を含めて最終年12月まで数え、終了後は0', () => {
+  it('現在の月を含めて最終年3月まで数え、終了後は0', () => {
     const quick = createInitialState(2, { gameLengthYears: 1 });
-    expect(countRemainingMonths(quick)).toBe(9);
-    expect(countRemainingMonths(createInitialState(2))).toBe(33);
-    expect(countRemainingMonths({ ...quick, currentMonth: 12 })).toBe(1);
+    expect(countRemainingMonths(quick)).toBe(12);
+    expect(countRemainingMonths(createInitialState(2))).toBe(36);
+    expect(countRemainingMonths({ ...quick, currentMonth: 12 })).toBe(4);
+    expect(countRemainingMonths({ ...quick, currentMonth: 1 })).toBe(3);
+    expect(countRemainingMonths({ ...quick, currentMonth: 3 })).toBe(1);
     expect(
       countRemainingMonths({ ...quick, gameLengthYears: 3, currentYear: 2, currentMonth: 1 }),
-    ).toBe(24);
-    expect(countRemainingMonths({ ...quick, currentMonth: 12, gameOver: true })).toBe(0);
+    ).toBe(15);
+    expect(countRemainingMonths({ ...quick, currentMonth: 3, gameOver: true })).toBe(0);
   });
 });
 
@@ -127,15 +129,15 @@ describe('セットアップ画面', () => {
       '2人',
       '3人',
       '4人',
-      '1年(9ヶ月)',
-      '3年(33ヶ月)',
+      '1年(12ヶ月)',
+      '3年(36ヶ月)',
       '短時間試遊プリセット(2人・1年)',
       'ゲーム開始',
     ]) {
       expect(html).toContain(text);
     }
     expect(html).toContain('エコノポリス・2人・全3年');
-    expect(html).toContain('3年目12月の年次決算');
+    expect(html).toContain('3年目3月末の年次決算');
   });
 
   it('短時間試遊の設定では期間と手番数を示し、プリセットボタンを無効にする', () => {
@@ -143,7 +145,7 @@ describe('セットアップ画面', () => {
       applyQuickPlayPreset({ ...DEFAULT_GAME_SETUP, scenarioId: 'tokyo-subway' }),
     );
     expect(html).toContain('東京地下鉄・2人・全1年');
-    expect(html).toContain('9ヶ月、手番は計18回');
+    expect(html).toContain('12ヶ月、手番は計24回');
     expect(html).toContain('短時間試遊の設定です');
     expect(html).toMatch(/<button type="button" class="button-secondary" disabled="">/);
   });

@@ -6,8 +6,14 @@ import {
   settleMonth,
   settleYear,
 } from '../rules/settlement';
-import { applyEconomicEvent, calculatePropertyIncome } from '../rules/economy';
-import { INITIAL_CASH } from '../initialState';
+import { accruedIncome, applyEconomicEvent, calculatePropertyIncome } from '../rules/economy';
+import { acceptTradeOffer, createTradeOffer } from '../rules/trade';
+import { chargePlayer } from '../rules/bankruptcy';
+import { buyProperty } from '../rules/property';
+import { updatePlayer } from '../rules/helpers';
+import { buildHoldings } from '../rules/holdings';
+import type { GameState, RuleResult } from '../types';
+import { createInitialState, INITIAL_CASH } from '../initialState';
 import { sampleEvents } from '../sampleData';
 import { giveProperty, setupState } from './testUtils';
 
@@ -21,6 +27,11 @@ const BAKERY_INCOME = 144;
 const SEAFOOD = 'prop-harbor-seafood';
 const SEAFOOD_INCOME = 162;
 
+function unwrap(result: RuleResult): GameState {
+  if (!result.ok) throw new Error(result.reason);
+  return result.state;
+}
+
 describe('calculatePropertyIncome', () => {
   it('価格 × 基礎収益率で年間収益を計算する', () => {
     const state = setupState();
@@ -29,33 +40,181 @@ describe('calculatePropertyIncome', () => {
   });
 });
 
-describe('settleYear', () => {
-  it('保有物件に応じた年間収益を各プレイヤーに加算する', () => {
-    let state = setupState();
-    state = giveProperty(state, '0', BAKERY);
+describe('月末の収益と年度末の入金', () => {
+  it.each([
+    [4, 12],
+    [7, 9],
+    [12, 4],
+    [1, 3],
+    [3, 1],
+  ])('%i月取得なら%dヶ月分。丸めは年度内の全物件を合算してから行う', (month, months) => {
+    let state = giveProperty(setupState(), '0', BAKERY);
     state = giveProperty(state, '0', SEAFOOD);
-
-    const settled = settleYear(state);
-
-    const p0 = settled.players.find((p) => p.id === '0');
-    const p1 = settled.players.find((p) => p.id === '1');
-    expect(p0?.cash).toBe(INITIAL_CASH + BAKERY_INCOME + SEAFOOD_INCOME);
-    expect(p1?.cash).toBe(INITIAL_CASH); // 物件なし → 収益なし
+    state = { ...state, currentMonth: month };
+    for (let i = 0; i < months; i++) state = advanceMonth(state, rand);
+    const expected = Math.round(((BAKERY_INCOME + SEAFOOD_INCOME) * months) / 12);
+    expect(state.players[0].cash).toBe(INITIAL_CASH + expected);
+    expect(state.players[0].accruedIncomeTwelfths).toBe(0);
+    expect(settleYear(state).players[0].cash).toBe(INITIAL_CASH + expected);
+    expect(state.players[1].cash).toBe(INITIAL_CASH);
   });
 
-  it('経済イベント(地域好況)で収益が増える', () => {
-    let state = setupState();
-    state = giveProperty(state, '0', SEAFOOD);
-
-    // ベイサイド好況: ベイサイド地域の収益率 1.5 倍
+  it('決算前に終わる好況は有効な2ヶ月だけ増額する。未入金分は現金化しても総資産を変えない', () => {
+    const owns = giveProperty(setupState(), '0', SEAFOOD);
     const boom = sampleEvents.find((e) => e.id === 'ev-bayside-boom')!;
-    const applied = applyEconomicEvent(state, boom);
-    expect(applied.ok).toBe(true);
-    if (!applied.ok) return;
+    const applied = applyEconomicEvent(owns, { ...boom, durationMonths: 2 });
+    if (!applied.ok) throw new Error(applied.reason);
+    let state = applied.state;
+    for (let i = 0; i < 11; i++) state = advanceMonth(state, rand);
+    expect(state.economicState.activeModifiers).toHaveLength(0);
+    const player = state.players[0];
+    expect(player.cash).toBe(INITIAL_CASH);
+    expect(accruedIncome(player)).toBe(162); // (2 × 243 + 9 × 162) / 12
+    expect(player.netWorth).toBe(INITIAL_CASH + 900 + 162);
+    const paid = settleYear(state);
+    expect(paid.players[0].netWorth).toBe(player.netWorth);
+    expect(paid.players[0].cash).toBe(player.cash + 162);
+    const next = advanceMonth({ ...state, gameLengthYears: 1 }, rand);
+    expect(next.players[0].cash).toBe(INITIAL_CASH + 176);
+    expect(next.finalRanking[0].netWorth).toBe(INITIAL_CASH + 900 + 176);
+    expect(advanceMonth(next, rand)).toBe(next);
+  });
+});
 
-    const settled = settleYear(applied.state);
-    const p0 = settled.players.find((p) => p.id === '0');
-    expect(p0?.cash).toBe(INITIAL_CASH + Math.round(SEAFOOD_INCOME * 1.5));
+describe('月末の帰属', () => {
+  it('評価倍率の低下は物件評価額だけを下げ、未入金収益は負担できる現金に含めない', () => {
+    const department = 'prop-central-department';
+    const start = giveProperty(setupState(), '0', department);
+    const slump = sampleEvents.find((e) => e.id === 'ev-retail-slump')!;
+    const applied = unwrap(applyEconomicEvent(start, slump));
+    const next = advanceMonth(applied, rand);
+    const owner = buildHoldings(next)[0];
+    expect(owner).toMatchObject({
+      propertyValue: 2800,
+      cash: INITIAL_CASH,
+      accruedIncome: 33,
+      expectedPayout: 400,
+    });
+    expect(owner.netWorth).toBe(INITIAL_CASH + 2800 + 33);
+    const short = updatePlayer(next, '0', (p) => ({ ...p, cash: 1199 }));
+    expect(buyProperty(short, '0', BAKERY)).toMatchObject({ ok: false });
+  });
+
+  it('2月の収益は売り手に残り、3月分だけ買い手に入る', () => {
+    const start = { ...setupState(), currentMonth: 2, gameLengthYears: 1 };
+    const bought = unwrap(buyProperty(start, '0', BAKERY));
+    const march = advanceMonth(bought, rand);
+    const offered = unwrap(
+      createTradeOffer(march, {
+        fromPlayerId: '1',
+        toPlayerId: '0',
+        offeredCash: 1200,
+        requestedCash: 0,
+        offeredPropertyIds: [],
+        requestedPropertyIds: [BAKERY],
+      }),
+    );
+    const traded = unwrap(acceptTradeOffer(offered, offered.pendingTradeOffer!.id));
+    const [seller, buyer] = buildHoldings(traded);
+    expect(seller).toMatchObject({
+      cash: INITIAL_CASH,
+      propertyValue: 0,
+      accruedIncome: 12,
+      expectedPayout: 12,
+    });
+    expect(buyer).toMatchObject({
+      cash: INITIAL_CASH - 1200,
+      propertyValue: 1200,
+      accruedIncome: 0,
+      expectedPayout: 12,
+    });
+    const end = advanceMonth(traded, rand);
+    expect(end.players.map((p) => p.cash)).toEqual([INITIAL_CASH + 12, INITIAL_CASH - 1200 + 12]);
+    expect(end.players.map((p) => p.netWorth)).toEqual([INITIAL_CASH + 12, INITIAL_CASH + 12]);
+    expect(end.winnerPlayerIds).toEqual(['0', '1']);
+  });
+
+  it('未入金収益は使えず、破産で失う。再購入した人には新しい保有分だけ入る', () => {
+    const start = giveProperty(setupState(3), '0', BAKERY);
+    const may = advanceMonth(start, rand);
+    const failed = unwrap(chargePlayer(may, '0', INITIAL_CASH + 1, '不足'));
+    expect(failed.players[0]).toMatchObject({
+      netWorth: 0,
+      cash: 0,
+      accruedIncomeTwelfths: 0,
+      status: { bankrupt: true },
+    });
+    const repurchased = unwrap(buyProperty(failed, '1', BAKERY));
+    const june = advanceMonth(repurchased, rand);
+    expect(june.players.map(accruedIncome)).toEqual([0, 12, 0]);
+    const end = unwrap(chargePlayer(june, '2', INITIAL_CASH + 1, '不足'));
+    expect(end.gameOver).toBe(true);
+    expect(end.players[1].cash).toBe(INITIAL_CASH - 1200 + 12);
+    expect(end.finalRanking[0].netWorth).toBe(june.players[1].netWorth);
+    expect(end.players.every((p) => p.accruedIncomeTwelfths === 0)).toBe(true);
+  });
+});
+
+describe.each([
+  {
+    scenarioId: 'econopolis',
+    stable: 'prop-market-greengrocer',
+    growth: 'prop-airport-dutyfree',
+    risky: 'prop-techpark-startup',
+    first: 'prop-techpark-datacenter',
+    second: 'prop-market-arcade',
+    extra: 544,
+  },
+  {
+    scenarioId: 'tokyo-subway',
+    stable: 'G02-ribbon',
+    growth: 'G08-systems',
+    risky: 'G01-startup',
+    first: 'Z14-hotel',
+    second: 'G02-ribbon',
+    extra: 381,
+  },
+])('$scenarioId の投資と再投資', ({ scenarioId, stable, growth, risky, first, second, extra }) => {
+  // 移動・駅の抽選を切り離し、4月に同じ元手で購入。価格改定の乱数だけを固定する。
+  function purchase(state: GameState, id: string) {
+    const property = state.properties.find((p) => p.id === id)!;
+    const arrived = updatePlayer(state, '0', (p) => ({
+      ...p,
+      currentStationId: property.stationId,
+    }));
+    return unwrap(buyProperty(arrived, '0', id));
+  }
+
+  function finish(state: GameState, random = rand) {
+    while (!state.gameOver) state = advanceMonth(state, random);
+    return state.players[0].netWorth;
+  }
+
+  it('1年は安定型の収益率、3年は成長性と値動きの幅が投資額あたりの増加に効く', () => {
+    function gain(id: string, years: number, draw = 0.5) {
+      const start = createInitialState(2, { scenarioId, gameLengthYears: years });
+      const invested = purchase(start, id);
+      return (
+        (finish(invested, () => draw) - INITIAL_CASH) / (INITIAL_CASH - invested.players[0].cash)
+      );
+    }
+
+    expect(gain(stable, 1)).toBeGreaterThan(gain(growth, 1));
+    expect(gain(growth, 3)).toBeGreaterThan(gain(stable, 3));
+    expect(gain(risky, 3, 0)).toBeLessThan(gain(growth, 3, 0));
+    expect(gain(risky, 3, 0.99999)).toBeGreaterThan(gain(growth, 3, 0.99999));
+  });
+
+  it('初年度の入金で買えるようになった物件に再投資すると3年目の総資産が増える', () => {
+    let state = purchase(createInitialState(2, { scenarioId, gameLengthYears: 3 }), first);
+    const cashBefore = state.players[0].cash;
+    for (let i = 0; i < 12; i++) state = advanceMonth(state, rand);
+    const price = state.properties.find((p) => p.id === second)!.price;
+    expect(cashBefore).toBeLessThan(price);
+    expect(state.players[0].cash).toBeGreaterThanOrEqual(price);
+    const reinvested = purchase(state, second);
+    expect(reinvested.players[0].netWorth).toBe(state.players[0].netWorth);
+    expect(finish(reinvested) - finish(state)).toBe(extra);
   });
 });
 
@@ -107,54 +266,80 @@ describe('advanceMonth', () => {
     expect(next.currentYear).toBe(1);
   });
 
-  it('12月の次は年次決算が走り、翌年1月になる', () => {
+  it('12月から5ヶ月の好況を3月末までの予想と入金、新価格の4月分に反映し、5月に失効する', () => {
+    const owns = giveProperty(setupState(), '0', SEAFOOD);
+    const boom = sampleEvents.find((e) => e.id === 'ev-bayside-boom')!;
+    const december = unwrap(
+      applyEconomicEvent({ ...owns, currentMonth: 12 }, { ...boom, durationMonths: 5 }),
+    );
+    expect(december.economicState.activeModifiers[0].expiresAfter).toEqual({ year: 2, month: 4 });
+    expect(buildHoldings(december)[0].expectedPayout).toBe(81); // 243 × 4/12
+    const january = advanceMonth(december, () => {
+      throw new Error('12月に価格改定が走った');
+    });
+    expect(january).toMatchObject({ currentYear: 1, currentMonth: 1 });
+    expect(january.players[0].cash).toBe(INITIAL_CASH);
+    expect(buildHoldings(january)[0]).toMatchObject({ accruedIncome: 20, expectedPayout: 81 });
+    const march = advanceMonth(advanceMonth(january, rand), rand);
+    const april = advanceMonth(march, rand);
+    expect(april).toMatchObject({ currentYear: 2, currentMonth: 4 });
+    expect(april.players[0]).toMatchObject({ cash: INITIAL_CASH + 81, accruedIncomeTwelfths: 0 });
+    // 基準成長率−2%で価格は882Gに改定。4月だけ好況で年換算238G、5月以降は159G。
+    expect(buildHoldings(april)[0]).toMatchObject({ propertyValue: 882, expectedPayout: 166 });
+    const may = advanceMonth(april, rand);
+    expect(may.economicState.activeModifiers).toHaveLength(0);
+    expect(may.players[0].accruedIncomeTwelfths).toBe(238);
+    expect(buildHoldings(may)[0].expectedPayout).toBe(166);
+  });
+
+  it('3月末に年次決算が走り、翌年度の4月になる', () => {
     let state = setupState();
     state = giveProperty(state, '0', BAKERY);
-    state = { ...state, currentMonth: 12 };
+    state = { ...state, currentMonth: 3 };
 
     const next = advanceMonth(state, rand);
 
     expect(next.currentYear).toBe(2);
-    expect(next.currentMonth).toBe(1);
+    expect(next.currentMonth).toBe(4);
     const p0 = next.players.find((p) => p.id === '0');
-    expect(p0?.cash).toBe(INITIAL_CASH + BAKERY_INCOME); // 年次収益が支払われている
+    expect(p0?.cash).toBe(INITIAL_CASH + BAKERY_INCOME / 12); // 年次収益が支払われている
   });
 });
 
 describe('ゲーム終了(advanceMonth / buildFinalRanking)', () => {
-  it('最終年より前の12月ではゲーム終了しない', () => {
+  it('最終年より前の3月ではゲーム終了しない', () => {
     let state = setupState(); // gameLengthYears は既定の3年
-    state = { ...state, currentYear: 2, currentMonth: 12 };
+    state = { ...state, currentYear: 2, currentMonth: 3 };
 
     const next = advanceMonth(state, rand);
 
     expect(next.gameOver).toBe(false);
     expect(next.currentYear).toBe(3);
-    expect(next.currentMonth).toBe(1);
+    expect(next.currentMonth).toBe(4);
     expect(next.finalRanking).toHaveLength(0);
   });
 
-  it('最終年の12月終了時に年次決算を経てゲーム終了する', () => {
+  it('最終年の3月終了時に年次決算を経てゲーム終了する', () => {
     let state = setupState();
     state = giveProperty(state, '0', BAKERY); // 価格 1200G / 年間収益 144G
-    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 12 };
+    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 3 };
 
     const next = advanceMonth(state, rand);
 
     expect(next.gameOver).toBe(true);
-    // 年は繰り上がらず最終年の12月のまま
+    // 年は繰り上がらず最終年の3月のまま
     expect(next.currentYear).toBe(state.gameLengthYears);
-    expect(next.currentMonth).toBe(12);
+    expect(next.currentMonth).toBe(3);
 
-    // 年次決算(収益 144G)が支払われたうえで総資産が再計算されている
+    // 年次決算(3月分 12G)が支払われたうえで総資産が再計算されている
     const p0Entry = next.finalRanking.find((e) => e.playerId === '0');
-    expect(p0Entry?.netWorth).toBe(INITIAL_CASH + BAKERY_INCOME + 1200);
+    expect(p0Entry?.netWorth).toBe(INITIAL_CASH + BAKERY_INCOME / 12 + 1200);
   });
 
   it('総資産降順のランキングが確定し、1位が勝者になる', () => {
     let state = setupState(3);
     state = giveProperty(state, '1', BAKERY); // p1 だけ物件あり → 総資産・収益とも最大
-    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 12 };
+    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 3 };
 
     const next = advanceMonth(state, rand);
 
@@ -166,7 +351,7 @@ describe('ゲーム終了(advanceMonth / buildFinalRanking)', () => {
 
   it('同額1位の場合は複数勝者(同率優勝)になる', () => {
     let state = setupState(2); // 両者とも初期現金のみで同額
-    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 12 };
+    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 3 };
 
     const next = advanceMonth(state, rand);
 

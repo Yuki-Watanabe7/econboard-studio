@@ -51,15 +51,11 @@ export function useResultFeed(
     if (fresh.length > 0) {
       const last = fresh[fresh.length - 1].id;
       setSeenLogId(last);
-      const rows = buildResultRows(shown, fresh, context);
+      const changes = diffBalances(prev, shown);
+      const rows = buildResultRows(shown, fresh, context, changes);
       if (rows.length > 0) {
         const now = performance.now();
-        current = pushPanel(
-          panels,
-          { rows, changes: diffBalances(prev, shown), lastLogId: last },
-          now,
-          timing,
-        );
+        current = pushPanel(panels, { rows, changes, lastLogId: last }, now, timing);
         // 帯を指している間に来た結果は、すぐにすべて見せる(止めたまま次の目的地を隠し続けない)
         if (paused) current = revealPanels(current, now, timing);
         setPanels(current);

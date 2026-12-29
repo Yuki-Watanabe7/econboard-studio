@@ -1,6 +1,12 @@
 import type { FinalRankingEntry, GameState, RuleResult } from '../types';
+import { addMonths, monthsUntilSettlement, SETTLEMENT_MONTH } from './calendar';
 import { addLog, findPlayer, findStation, updatePlayer } from './helpers';
-import { calculatePropertyIncome, expireModifiers, recalculateAllNetWorth } from './economy';
+import {
+  accruedIncome,
+  calculatePropertyIncome,
+  expireModifiers,
+  recalculateAllNetWorth,
+} from './economy';
 import { fluctuatePropertyPrices } from './propertyValuation';
 
 // 総資産の計算は評価額の計算と一緒に economy.ts に置く(経済イベントの適用時にも再計算するため)。
@@ -15,32 +21,48 @@ export { calculateNetWorth, recalculateAllNetWorth } from './economy';
 export function settleMonth(state: GameState): GameState {
   let next = expireModifiers(state);
   next = recalculateAllNetWorth(next);
-  next = addLog(next, 'settlement', `${next.currentYear}年${next.currentMonth}月になった`);
+  next = addLog(next, 'settlement', `${next.currentYear}年目${next.currentMonth}月になった`);
   return next;
 }
 
-/**
- * 年次決算。各プレイヤーに保有物件の年間収益を支払う。
- * 12月の全プレイヤー手番終了後(年が変わる直前)に呼ぶ。
- */
-export function settleYear(state: GameState): GameState {
+/** 月末の所有者に当月分を帰属させる。翌月の効果失効・価格改定より先に1回だけ行う。 */
+function accrueMonthlyIncome(state: GameState): GameState {
+  const players = state.players.map((player) => {
+    if (player.status.bankrupt || !player.ownedPropertyIds.length) return player;
+    const monthlyTwelfths = player.ownedPropertyIds.reduce((sum, id) => {
+      const property = state.properties.find((p) => p.id === id);
+      const station = property && findStation(state, property.stationId);
+      if (!property || !station) return sum;
+      return sum + calculatePropertyIncome(property, station.regionId, state.economicState);
+    }, 0);
+    return { ...player, accruedIncomeTwelfths: player.accruedIncomeTwelfths + monthlyTwelfths };
+  });
+  return { ...state, players };
+}
+
+/** 確定済みの収益だけを現金に移す。破産による途中終了では前月末までが対象。 */
+export function settleYear(state: GameState, early = false): GameState {
   let next = state;
   for (const player of state.players) {
-    if (player.status.bankrupt) continue; // 破産者は脱落済みのため決算対象外
-    const income = player.ownedPropertyIds.reduce((sum, propertyId) => {
-      const property = next.properties.find((p) => p.id === propertyId);
-      if (!property) return sum;
-      const station = findStation(next, property.stationId);
-      if (!station) return sum;
-      return sum + calculatePropertyIncome(property, station.regionId, next.economicState);
-    }, 0);
-    next = updatePlayer(next, player.id, (p) => ({ ...p, cash: p.cash + income }));
+    if (player.status.bankrupt || (early && !player.accruedIncomeTwelfths)) continue;
+    const income = accruedIncome(player);
+    next = updatePlayer(next, player.id, (p) => ({
+      ...p,
+      cash: p.cash + income,
+      accruedIncomeTwelfths: 0,
+    }));
     next = addLog(
       next,
       'settlement',
-      `年次決算: ${player.name} は物件収益 ${income}G を受け取った`,
+      `${early ? '終了時決算' : '年次決算'}: ${player.name} は物件収益 ${income}G を受け取った`,
       player.id,
-      { kind: 'propertyIncome', playerId: player.id, amount: income, year: next.currentYear },
+      {
+        kind: 'propertyIncome',
+        playerId: player.id,
+        amount: income,
+        year: next.currentYear,
+        early,
+      },
     );
   }
   return recalculateAllNetWorth(next);
@@ -68,12 +90,15 @@ export function buildFinalRanking(state: GameState): FinalRankingEntry[] {
 }
 
 /**
- * ゲーム終了処理。最終年の年次決算(settleYear)の後に呼ぶ。
+ * ゲーム終了処理。破産で途中終了した場合は、残った未入金収益を清算する。
  * 総資産を再計算して最終順位を確定し、gameOver 状態にする。
  * 同額1位が複数いる場合は全員を勝者とする。
  */
 export function finalizeGame(state: GameState): GameState {
-  let next = recalculateAllNetWorth(state);
+  if (state.gameOver) return state;
+  let next = state.players.some((p) => p.accruedIncomeTwelfths)
+    ? settleYear(state, true)
+    : recalculateAllNetWorth(state);
   const finalRanking = buildFinalRanking(next);
   const winnerPlayerIds = finalRanking.filter((e) => e.rank === 1).map((e) => e.playerId);
   next = {
@@ -99,7 +124,7 @@ export function finalizeGame(state: GameState): GameState {
 
 /**
  * 全プレイヤーの手番が一巡した際のカレンダー進行。
- * 12月が終わる場合は年次決算(settleYear)→ 物件価格改定(fluctuatePropertyPrices)を
+ * 月末の所有者に当月分を計上する。3月が終わる場合は年次決算(settleYear)→ 物件価格改定(fluctuatePropertyPrices)を
  * 行ってから年を繰り上げる。改定後の総資産再計算は settleMonth が行う。
  * 最終年(gameLengthYears 年目)の年次決算後は年を繰り上げずゲームを終了する。
  * 価格改定は「翌年の価格」を決める処理のため、ゲームが終了する年には行わない
@@ -107,26 +132,28 @@ export function finalizeGame(state: GameState): GameState {
  * 乱数は価格改定に使う(rollDice と同様に注入してテスト可能にする)。
  */
 export function advanceMonth(state: GameState, random: () => number): GameState {
-  if (state.currentMonth >= 12) {
-    const settled = settleYear(state);
-    if (settled.currentYear >= settled.gameLengthYears) {
-      return finalizeGame(settled);
-    }
-    const revalued = fluctuatePropertyPrices(settled, random);
-    return settleMonth({ ...revalued, currentYear: revalued.currentYear + 1, currentMonth: 1 });
+  if (state.gameOver) return state;
+  let next = accrueMonthlyIncome(state);
+  if (state.currentMonth === SETTLEMENT_MONTH) {
+    next = settleYear(next);
+    if (state.currentYear >= state.gameLengthYears) return finalizeGame(next);
+    next = fluctuatePropertyPrices(next, random);
   }
-  return settleMonth({ ...state, currentMonth: state.currentMonth + 1 });
+  const { year, month } = addMonths({ year: state.currentYear, month: state.currentMonth }, 1);
+  return settleMonth({ ...next, currentYear: year, currentMonth: month });
 }
 
 /**
  * ゲーム終了までに残っている月数(現在の月を含む)。
- * 最終年(gameLengthYears 年目)の12月の手番一巡後、年次決算をもって終了する。終了後は 0。
+ * 最終年(gameLengthYears 年目)の3月の手番一巡後、年次決算をもって終了する。終了後は 0。
  */
 export function countRemainingMonths(
   state: Pick<GameState, 'currentYear' | 'currentMonth' | 'gameLengthYears' | 'gameOver'>,
 ): number {
   if (state.gameOver) return 0;
-  return (state.gameLengthYears - state.currentYear) * 12 + (12 - state.currentMonth) + 1;
+  return (
+    (state.gameLengthYears - state.currentYear) * 12 + monthsUntilSettlement(state.currentMonth)
+  );
 }
 
 /** 手番終了時の共通処理。ターン番号を進め、一巡していれば月も進める */

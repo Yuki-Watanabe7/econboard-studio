@@ -16,7 +16,7 @@ interface StationPropertiesProps {
 }
 
 /**
- * 盤面の駅情報に添える物件の一覧。物件ごとに盤面の玉と同じ色の玉・業種・価格・年間収益・所有者を、
+ * 盤面の駅情報に添える物件の一覧。物件ごとに盤面の玉と同じ色の玉・業種・価格・3月末までの収益・所有者を、
  * 盤面の玉と同じ順に並べる。1つの駅に複数の所有者がいても、どの物件が誰のものかを文字で確かめられる。
  */
 export function StationProperties({ G, stationId, onShowHoldings }: StationPropertiesProps) {
@@ -48,7 +48,7 @@ export function StationProperties({ G, stationId, onShowHoldings }: StationPrope
               <span className="station-props-name">{a.property.name}</span>
               <span className="station-props-figures">
                 {formatMoney(a.price)}
-                <span className="figure-note">年{formatMoney(a.income)}</span>
+                <span className="figure-note">3月末まで {formatMoney(a.forecast)}</span>
               </span>
               <span className="station-props-owner">
                 {ownerId ? (

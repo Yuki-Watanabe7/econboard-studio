@@ -55,7 +55,7 @@ export function GameHeader({
         <div>
           <h1>{scenarioName}</h1>
           <span className="game-header-sub">
-            全{gameLengthYears}年・{gameLengthYears}年目12月の決算で終了
+            全{gameLengthYears}年・{gameLengthYears}年目3月末の決算で終了
           </span>
         </div>
       </div>

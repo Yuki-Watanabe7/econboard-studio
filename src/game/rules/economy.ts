@@ -9,23 +9,10 @@ import type {
   RegionId,
   RuleResult,
 } from '../types';
+import { addMonths, compareYearMonth, monthsUntilSettlement } from './calendar';
 import { addLog, findStation } from './helpers';
 
-/** 年月の比較。a < b なら負、a === b なら 0、a > b なら正 */
-export function compareYearMonth(
-  a: { year: number; month: number },
-  b: { year: number; month: number },
-): number {
-  return a.year !== b.year ? a.year - b.year : a.month - b.month;
-}
-
-export function addMonths(
-  base: { year: number; month: number },
-  months: number,
-): { year: number; month: number } {
-  const total = base.year * 12 + (base.month - 1) + months;
-  return { year: Math.floor(total / 12), month: (total % 12) + 1 };
-}
+export { addMonths, compareYearMonth };
 
 function modifierApplies(
   modifier: EconomicModifier,
@@ -69,7 +56,7 @@ export function getValueMultiplier(
     .reduce((acc, m) => acc * m.valueMultiplier, 1);
 }
 
-/** 物件1件の年間収益(経済状態の倍率込み) */
+/** 物件1件の年換算収益。月末にはこの整数の 1/12 を計上する */
 export function calculatePropertyIncome(
   property: Property,
   regionId: RegionId,
@@ -89,7 +76,33 @@ export function assessPropertyValue(
   return Math.round(property.price * multiplier);
 }
 
-/** プレイヤーの総資産 = 現金 + 保有物件の現在評価額(経済状態の倍率込み) */
+/** 未入金収益はプレイヤーの合計を表示・入金するときだけ整数Gに丸める */
+export function accruedIncome(player: Player): number {
+  return Math.round(player.accruedIncomeTwelfths / 12);
+}
+
+/** 今月から3月末まで保有した場合の見込み。既知のイベントの終了月まで倍率を反映する。 */
+export function forecastIncomeTwelfths(
+  state: GameState,
+  property: Property,
+  regionId: RegionId,
+): number {
+  if (state.gameOver) return 0;
+  const { economicState } = state;
+  const months = monthsUntilSettlement(state.currentMonth);
+  if (economicState.activeModifiers.length === 0) {
+    return calculatePropertyIncome(property, regionId, economicState) * months;
+  }
+  let total = 0;
+  const now = { year: state.currentYear, month: state.currentMonth };
+  for (let offset = 0; offset < months; offset++) {
+    const activeModifiers = modifiersAt(economicState, addMonths(now, offset));
+    total += calculatePropertyIncome(property, regionId, { activeModifiers });
+  }
+  return total;
+}
+
+/** プレイヤーの総資産 = 現金 + 未入金収益 + 保有物件の現在評価額 */
 export function calculateNetWorth(state: GameState, player: Player): number {
   const assetValue = player.ownedPropertyIds.reduce((sum, propertyId) => {
     const property = state.properties.find((p) => p.id === propertyId);
@@ -98,7 +111,7 @@ export function calculateNetWorth(state: GameState, player: Player): number {
     if (!station) return sum;
     return sum + assessPropertyValue(property, station.regionId, state.economicState);
   }, 0);
-  return player.cash + assetValue;
+  return player.cash + accruedIncome(player) + assetValue;
 }
 
 /** 全プレイヤーの netWorth を再計算する */
@@ -182,12 +195,16 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
   return { ok: true, state: next };
 }
 
+function modifiersAt(economy: EconomicState, month: { year: number; month: number }) {
+  return economy.activeModifiers.filter(
+    (m) => m.expiresAfter === null || compareYearMonth(m.expiresAfter, month) >= 0,
+  );
+}
+
 /** 現在の年月を過ぎた modifier を取り除く(settleMonth から呼ばれる) */
 export function expireModifiers(state: GameState): GameState {
   const now = { year: state.currentYear, month: state.currentMonth };
-  const remaining = state.economicState.activeModifiers.filter(
-    (m) => m.expiresAfter === null || compareYearMonth(m.expiresAfter, now) >= 0,
-  );
+  const remaining = modifiersAt(state.economicState, now);
   if (remaining.length === state.economicState.activeModifiers.length) {
     return state;
   }

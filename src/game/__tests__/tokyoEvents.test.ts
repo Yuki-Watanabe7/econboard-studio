@@ -7,6 +7,7 @@ import { EconBoardGame } from '../game';
 import { createInitialState, INITIAL_CASH } from '../initialState';
 import { assessPropertyValue, calculatePropertyIncome } from '../rules/economy';
 import { updatePlayer } from '../rules/helpers';
+import { buildHoldings } from '../rules/holdings';
 import { advanceMonth } from '../rules/settlement';
 import { resolveStationArrival } from '../rules/stationEffects';
 import { getScenario } from '../scenarios';
@@ -97,16 +98,30 @@ describe('東京地下鉄のイベント', () => {
     }
   });
 
-  it('7月の台東区の朝市は12月決算まで効き、翌年1月に終了する', () => {
+  it('4月の朝市が9月末に終わっても、最初の6ヶ月の収益が予想と入金に残る', () => {
+    const owns = giveProperty(initial, '0', 'G16-hostel');
+    let state = arrive(owns, 'event', 'tokyo-ev-morning-market');
+    // 429G × 6/12 + 390G × 6/12
+    expect(buildHoldings(state)[0].expectedPayout).toBe(410);
+    for (let i = 0; i < 6; i++) state = advanceMonth(state, () => 0.5);
+    expect(state.economicState.activeModifiers).toHaveLength(0);
+    expect(buildHoldings(state)[0]).toMatchObject({ accruedIncome: 215, expectedPayout: 410 });
+    for (let i = 0; i < 6; i++) state = advanceMonth(state, () => 0.5);
+    expect(state.players[0].cash).toBe(INITIAL_CASH + 410);
+  });
+
+  it('10月の台東区の朝市は1月をまたいで3月決算まで効き、次の4月に終了する', () => {
     const ownsHostel = giveProperty(initial, '0', 'G16-hostel');
-    let state = arrive({ ...ownsHostel, currentMonth: 7 }, 'event', 'tokyo-ev-morning-market');
+    let state = arrive({ ...ownsHostel, currentMonth: 10 }, 'event', 'tokyo-ev-morning-market');
     for (let i = 0; i < 5; i++) state = advanceMonth(state, () => 0.5);
-    expect(state.currentMonth).toBe(12);
+    expect(state.currentMonth).toBe(3);
+    expect(state.currentYear).toBe(1);
+    expect(buildHoldings(state)[0].expectedPayout).toBe(215);
     expect(state.players[0].cash).toBe(INITIAL_CASH);
     state = advanceMonth(state, () => 0.5);
-    expect(state.players[0].cash).toBe(INITIAL_CASH + 429); // 上野の宿の通常収益390G × 1.1
+    expect(state.players[0].cash).toBe(INITIAL_CASH + 215); // 上野の宿の年換算390G × 1.1 × 6/12
     expect(state.currentYear).toBe(2);
-    expect(state.currentMonth).toBe(1);
+    expect(state.currentMonth).toBe(4);
     expect(state.economicState.activeModifiers).toHaveLength(0);
   });
 

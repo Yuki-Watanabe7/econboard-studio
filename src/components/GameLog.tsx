@@ -19,7 +19,7 @@ export function GameLog({ logs, maxEntries = 200 }: GameLogProps) {
               <Icon name={LOG_ICONS[entry.type]} size={15} />
             </span>
             <span className="log-time">
-              {entry.year}年{entry.month}月
+              {entry.year}年目{entry.month}月
             </span>
             <span className="log-message">{entry.message}</span>
           </li>

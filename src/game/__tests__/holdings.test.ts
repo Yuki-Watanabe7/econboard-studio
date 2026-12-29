@@ -115,7 +115,7 @@ describe('保有資産と順位(buildHoldings)', () => {
   });
 
   it.each(['econopolis', 'tokyo-subway'])(
-    '%s: 通しプレイのどの時点でも、総資産 = 現金 + 保有物件の評価額で、盤面の所有状況と保有物件が一致する',
+    '%s: 通しプレイのどの時点でも、総資産 = 現金 + 未入金収益 + 保有物件の評価額で、盤面の所有状況と保有物件が一致する',
     (scenarioId) => {
       const client = Client<GameState>({
         game: {
@@ -129,7 +129,7 @@ describe('保有資産と順位(buildHoldings)', () => {
         const G = client.getState()!.G;
         for (const h of buildHoldings(G)) {
           const player = G.players.find((p) => p.id === h.playerId)!;
-          expect(h.netWorth).toBe(h.cash + h.propertyValue);
+          expect(h.netWorth).toBe(h.cash + h.accruedIncome + h.propertyValue);
           expect(h.netWorth).toBe(calculateNetWorth(G, player));
           expect(h.properties.map((a) => a.property.id).sort()).toEqual(
             G.properties

@@ -7,7 +7,7 @@ import { createInitialState } from '../../game/initialState';
 import { applyEconomicEvent } from '../../game/rules/economy';
 import { updatePlayer } from '../../game/rules/helpers';
 import { appraiseProperty, buildHoldings } from '../../game/rules/holdings';
-import { recalculateAllNetWorth } from '../../game/rules/settlement';
+import { advanceMonth, recalculateAllNetWorth } from '../../game/rules/settlement';
 import { createTradeOffer } from '../../game/rules/trade';
 import { getPropertyActions, getShopActions, getTradeActions } from '../../game/rules/turnActions';
 import { sampleItems, shopOffers } from '../../game/sampleData';
@@ -113,11 +113,16 @@ describe('表示用の計算(components/assets/assets.ts)', () => {
   });
 
   it('順位表の棒は最大の総資産を 100% として現金と評価額を積み上げる', () => {
-    expect(assetBar({ cash: 5000, propertyValue: 5000 }, 20000)).toEqual({
+    expect(assetBar({ cash: 5000, propertyValue: 5000, accruedIncome: 1000 }, 20000)).toEqual({
       cash: 25,
       property: 25,
+      income: 5,
     });
-    expect(assetBar({ cash: 0, propertyValue: 0 }, 0)).toEqual({ cash: 0, property: 0 });
+    expect(assetBar({ cash: 0, propertyValue: 0, accruedIncome: 0 }, 0)).toEqual({
+      cash: 0,
+      property: 0,
+      income: 0,
+    });
   });
 
   it('買い取りの提示額の候補は所持金以下だけを出し、同じ額はまとめる', () => {
@@ -185,6 +190,15 @@ describe('物件の購入カード(PropertyList)', () => {
     expect(rich).toContain('(今買える 3件)');
     expect(count(rich, /購入できます/g)).toBe(3);
     expect(rich).toContain('購入後の現金 8,800G');
+    expect(rich).toContain('年換算収益');
+    expect(rich).toContain('振れ幅 ±4%');
+    expect(rich).toContain('成長率 +2%');
+    expect(rich).toContain('<dt>3月末までの見込み</dt><dd>144G');
+    const march = render(
+      arrived({ ...createInitialState(2), currentMonth: 3, gameLengthYears: 1 }),
+    );
+    expect(march).toContain('<dt>3月末までの見込み</dt><dd>12G');
+    expect(march).toContain('最終年のため価格改定なし');
   });
 
   it('到着する前は買えず、その理由を示す', () => {
@@ -206,7 +220,7 @@ describe('物件の購入カード(PropertyList)', () => {
 });
 
 describe('資産パネル(HoldingsPanel)', () => {
-  it('順位・総資産・首位との差と、選んだプレイヤーの保有物件(駅・評価額・年間収益)を出す', () => {
+  it('順位・総資産・首位との差と、選んだプレイヤーの保有物件(駅・評価額・3月末までの収益)を出す', () => {
     let G = createInitialState(3, { startingItemIds: [] });
     G = giveProperty(G, '0', HOTEL);
     G = giveProperty(G, '1', DEPARTMENT);
@@ -383,13 +397,14 @@ describe('ゲーム画面の資産まわり', () => {
     expect(html).toContain('<span class="side-rail-label">資産</span>');
   });
 
-  it('保有物件の評価額の合計は、プレイヤー表示の総資産から現金を引いた額と一致する', () => {
+  it('保有物件の評価額の合計は、プレイヤー表示の総資産から現金と未入金収益を引いた額と一致する', () => {
     let G = createInitialState(2, { startingItemIds: [] });
     G = giveProperty(G, '0', DEPARTMENT);
-    G = slump(recalculateAllNetWorth(G));
+    G = advanceMonth(slump(recalculateAllNetWorth(G)), () => 0.5);
     const [p0] = buildHoldings(G);
+    expect(p0.accruedIncome).toBe(33);
     const player = G.players[0];
-    expect(p0.propertyValue).toBe(player.netWorth - player.cash);
+    expect(p0.propertyValue).toBe(player.netWorth - player.cash - p0.accruedIncome);
     expect(p0.propertyValue).toBe(appraiseProperty(G, DEPARTMENT)!.value);
   });
 });

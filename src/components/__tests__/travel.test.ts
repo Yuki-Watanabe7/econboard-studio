@@ -396,6 +396,7 @@ describe('盤面の経路の下見と移動中の駒', () => {
       currentStationId: scenario.startStationId,
       ownedPropertyIds: [],
       netWorth: 0,
+      accruedIncomeTwelfths: 0,
       status: { skipNextTurn: false, bankrupt: false },
       inventory: [],
     },

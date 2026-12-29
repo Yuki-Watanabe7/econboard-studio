@@ -9,7 +9,7 @@ export function solventPlayers(state: GameState): Player[] {
 
 /**
  * 破産処理。プレイヤーを脱落状態にする。
- * - `status.bankrupt` を true にする
+ * - `status.bankrupt` を true にし、未入金収益を失う
  * - 保有物件をすべて未所有(`ownerPlayerId: null`)に戻す(MVP 仕様: 清算・売却交渉なし)
  * - 破産していないプレイヤーが1人以下になったら、その時点でゲームを終了する
  *
@@ -35,6 +35,7 @@ export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleRes
   next = updatePlayer(next, playerId, (p) => ({
     ...p,
     ownedPropertyIds: [],
+    accruedIncomeTwelfths: 0,
     status: { ...p.status, bankrupt: true },
   }));
   next = recalculateAllNetWorth(next);
@@ -60,7 +61,7 @@ export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleRes
     next = { ...next, pendingTradeOffer: null };
   }
 
-  // 残りが1人以下なら続行不能。その時点の総資産でゲームを終了する
+  // 残りが1人以下なら続行不能。生存者の前月末までの収益を現金化し、ゲームを終了する
   if (solventPlayers(next).length <= 1) {
     next = addLog(next, 'system', '破産していないプレイヤーが1人以下になったためゲームを終了する');
     next = finalizeGame(next);

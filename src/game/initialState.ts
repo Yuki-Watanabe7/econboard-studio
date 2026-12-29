@@ -1,3 +1,4 @@
+import { SETTLEMENT_MONTH, START_MONTH } from './rules/calendar';
 import type { GameState, ItemId, Player } from './types';
 import { DEFAULT_SCENARIO_ID, getScenario } from './scenarios';
 import { selectDestinationStation } from './rules/destination';
@@ -8,8 +9,7 @@ export const INITIAL_CASH = 10000;
 export const START_STATION_ID = getScenario(DEFAULT_SCENARIO_ID).startStationId;
 /** 既定のゲーム年数。この年の年次決算をもってゲーム終了となる */
 export const DEFAULT_GAME_LENGTH_YEARS = 3;
-/** 開始月。年度開始をイメージして4月から始め、毎年12月終了時に年次決算を行う */
-export const START_MONTH = 4;
+export { START_MONTH };
 /**
  * 既定の初期所持アイテム。全プレイヤーに配布する。
  * アイテム入手マス・ショップマス(issue #17)でゲーム中に自然にアイテムを得られるようになったため、
@@ -50,6 +50,7 @@ export function createInitialState(
     cash: INITIAL_CASH,
     currentStationId: startStationId,
     ownedPropertyIds: [],
+    accruedIncomeTwelfths: 0,
     netWorth: INITIAL_CASH,
     status: { skipNextTurn: false, bankrupt: false },
     inventory: [],
@@ -77,7 +78,7 @@ export function createInitialState(
         year: 1,
         month: START_MONTH,
         type: 'system',
-        message: `ゲーム開始(${scenario.name}・${numPlayers}人プレイ・全${gameLengthYears}年)。${gameLengthYears}年目12月の年次決算で総資産1位が勝利!`,
+        message: `ゲーム開始(${scenario.name}・${numPlayers}人プレイ・全${gameLengthYears}年)。${gameLengthYears}年目${SETTLEMENT_MONTH}月末の年次決算で総資産1位が勝利!`,
       },
       {
         id: 1,

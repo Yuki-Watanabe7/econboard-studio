@@ -155,10 +155,10 @@ describe('fluctuatePropertyPrices', () => {
 });
 
 describe('advanceMonth との統合', () => {
-  it('12月の年次処理で価格が改定され、所有者の総資産に反映される', () => {
+  it('3月の年次処理で価格が改定され、所有者の総資産に反映される', () => {
     let state = setupState();
     state = giveProperty(state, '0', 'prop-central-bakery'); // 1200G / growth 2 / 年間収益 144G
-    state = { ...state, currentMonth: 12 };
+    state = { ...state, currentMonth: 3 };
 
     const next = advanceMonth(state, noNoise);
 
@@ -166,11 +166,11 @@ describe('advanceMonth との統合', () => {
     expect(next.properties.find((p) => p.id === 'prop-central-bakery')?.price).toBe(newPrice);
     const p0 = next.players.find((p) => p.id === '0')!;
     // 総資産 = 初期現金 + 年次収益(改定前価格ベース) + 改定後の物件評価額
-    expect(p0.netWorth).toBe(INITIAL_CASH + 144 + newPrice);
+    expect(p0.netWorth).toBe(INITIAL_CASH + 12 + newPrice);
     expect(p0.netWorth).toBe(calculateNetWorth(next, p0));
   });
 
-  it('年の途中(12月以外)では価格は変動しない', () => {
+  it('年度の途中(3月以外)では価格は変動しない', () => {
     const state = setupState(); // 4月
     const next = advanceMonth(state, () => 1);
     expect(next.properties.map((p) => p.price)).toEqual(state.properties.map((p) => p.price));
@@ -178,7 +178,7 @@ describe('advanceMonth との統合', () => {
 
   it('最終年の年次処理では価格改定を行わない(順位確定直前の運変動を避ける)', () => {
     let state = setupState();
-    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 12 };
+    state = { ...state, currentYear: state.gameLengthYears, currentMonth: 3 };
     const next = advanceMonth(state, () => 1);
     expect(next.gameOver).toBe(true);
     expect(next.properties.map((p) => p.price)).toEqual(state.properties.map((p) => p.price));

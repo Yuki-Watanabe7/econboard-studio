@@ -23,8 +23,8 @@ interface HoldingsPanelProps {
 }
 
 /**
- * 「資産」パネル。上に全員の順位(総資産を現金と物件の評価額に分けた棒)、下に選んだプレイヤーの
- * 保有物件(駅・業種・評価額・年間収益・経済イベントの影響)を出す。物件の駅は地図で確かめられる。
+ * 「資産」パネル。上に全員の順位(総資産を現金・未入金収益・物件の評価額に分けた棒)、下に選んだプレイヤーの
+ * 保有物件(駅・業種・評価額・3月末までの収益・経済イベントの影響)を出す。物件の駅は地図で確かめられる。
  * 金額はすべてルール層の集計(buildHoldings)のままで、プレイヤー表示の総資産・順位と一致する。
  */
 export function HoldingsPanel({
@@ -48,7 +48,7 @@ export function HoldingsPanel({
       <section className="sheet-section">
         <h3>
           順位
-          <span className="sheet-count">総資産 = 現金 + 物件の評価額</span>
+          <span className="sheet-count">総資産 = 現金 + 未入金収益 + 評価額</span>
         </h3>
         <ol className="standings" aria-label="総資産の順位">
           {ordered.map((h) => {
@@ -77,14 +77,15 @@ export function HoldingsPanel({
                   <span
                     className="standing-bar"
                     aria-hidden="true"
-                    title={`現金 ${formatMoney(h.cash)} / 物件の評価額 ${formatMoney(h.propertyValue)}`}
+                    title={`現金 ${formatMoney(h.cash)} / 未入金収益 ${formatMoney(h.accruedIncome)} / 物件の評価額 ${formatMoney(h.propertyValue)}`}
                   >
                     <span className="standing-bar-cash" style={{ width: `${bar.cash}%` }} />
+                    <span className="standing-bar-income" style={{ width: `${bar.income}%` }} />
                     <span className="standing-bar-property" style={{ width: `${bar.property}%` }} />
                   </span>
                   <span className="standing-detail">
-                    現金 {formatMoney(h.cash)} ・ 物件 {h.properties.length}件{' '}
-                    {formatMoney(h.propertyValue)}
+                    現金 {formatMoney(h.cash)} ・ 未入金 {formatMoney(h.accruedIncome)} ・ 物件{' '}
+                    {h.properties.length}件 {formatMoney(h.propertyValue)}
                     {h.gapToLeader > 0 && (
                       <span className="standing-gap">首位まで {formatMoney(h.gapToLeader)}</span>
                     )}
@@ -96,6 +97,7 @@ export function HoldingsPanel({
         </ol>
         <p className="standings-legend" aria-hidden="true">
           <span className="standing-bar-cash" /> 現金
+          <span className="standing-bar-income" /> 未入金収益
           <span className="standing-bar-property" /> 物件の評価額
         </p>
       </section>
@@ -112,23 +114,23 @@ export function HoldingsPanel({
           </h3>
           <dl className="holdings-totals">
             <div>
-              <dt>物件</dt>
-              <dd>{selected.properties.length}件</dd>
+              <dt>未入金収益</dt>
+              <dd>{formatMoney(selected.accruedIncome)}</dd>
             </div>
             <div>
               <dt>評価額の合計</dt>
               <dd>{formatMoney(selected.propertyValue)}</dd>
             </div>
             <div>
-              <dt>年間収益の見込み</dt>
-              <dd className="is-income">{formatMoney(selected.annualIncome)}</dd>
+              <dt>3月入金見込み</dt>
+              <dd className="is-income">{formatMoney(selected.expectedPayout)}</dd>
             </div>
           </dl>
           {selected.properties.length === 0 ? (
             <p className="muted">
               {selected.bankrupt
                 ? '破産して物件を手放しました。'
-                : 'まだ物件を持っていません。物件のある駅に着いたら「物件」から買えます。'}
+                : '現在は物件を持っていません。物件のある駅に着いたら「物件」から買えます。'}
             </p>
           ) : (
             <ul className="holding-list">
@@ -154,8 +156,8 @@ export function HoldingsPanel({
                         {formatMoney(a.value)}
                       </span>
                       <span>
-                        <span className="figure-label">年間収益</span>
-                        {formatMoney(a.income)}
+                        <span className="figure-label">3月末まで</span>
+                        {formatMoney(a.forecast)}
                       </span>
                     </div>
                     <div className="holding-tags">

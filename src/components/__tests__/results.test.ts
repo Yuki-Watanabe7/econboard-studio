@@ -61,7 +61,7 @@ function ok(result: RuleResult): GameState {
 
 /** 1回の操作の前後から、結果の行を組み立てる(画面と同じ手順) */
 function rowsOf(before: GameState, after: GameState, ctx: ResultContext = context): ResultRow[] {
-  return buildResultRows(after, newLogs(before, after), ctx);
+  return buildResultRows(after, newLogs(before, after), ctx, diffBalances(before, after));
 }
 
 function cashEvent(id: string) {
@@ -226,18 +226,24 @@ describe('結果の行(buildResultRows)', () => {
 
   it('年次決算は1行にまとめて物件価格の改定を添え、最終年ならゲーム終了の行が続く', () => {
     let start = giveProperty(setupState(), '0', 'prop-central-hotel');
-    start = { ...recalculateAllNetWorth(start), currentMonth: 12 };
+    start = { ...recalculateAllNetWorth(start), currentMonth: 3 };
     const midGame = advanceMonth(start, () => 0.5);
     const rows = rowsOf(start, midGame);
     expect(rows.map((r) => r.kind)).toEqual(['propertyIncome']);
-    expect(rows[0].kicker).toBe('1年目の年次決算');
+    expect(rows[0].kicker).toBe('1年目3月末の決算');
     // 収益のないプレイヤーの金額の札は出さない
     expect(rows[0].amounts.map((a) => a.playerId)).toEqual(['0']);
     expect(rows[0].tags.map((t) => t.text)[0]).toMatch(/^物件価格 上昇\d+件$/);
 
-    const lastYear = advanceMonth({ ...start, gameLengthYears: 1 }, () => 0.5);
-    const final = rowsOf(start, lastYear);
+    // 2月末までの11ヶ月分は総資産に入っている。決算で増える総資産は3月の45Gだけ。
+    let before = { ...start, currentMonth: 4, gameLengthYears: 1 };
+    for (let i = 0; i < 11; i++) before = advanceMonth(before, () => 0.5);
+    const lastYear = advanceMonth(before, () => 0.5);
+    const final = rowsOf(before, lastYear);
     expect(final.map((r) => r.kind)).toEqual(['propertyIncome', 'gameOver']);
+    expect(final[0].amounts).toEqual([{ playerId: '0', label: '入金', amount: 540 }]);
+    expect(final[0].notes.join(' ')).toContain('総資産の変化');
+    expect(final[0].notes.join(' ')).toContain('プレイヤー1 +45G');
     expect(final[1].title).toBe('優勝 プレイヤー1');
   });
 
@@ -539,7 +545,7 @@ describe('結果の帯と関連する表示', () => {
       gameLengthYears: 3,
       year: 1,
       month: 4,
-      remainingMonths: 33,
+      remainingMonths: 36,
       turnNumber: 1,
       gameOver: false,
       destinationName: 'ハーバー',

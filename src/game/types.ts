@@ -164,7 +164,9 @@ export interface Player {
   cash: number;
   currentStationId: StationId;
   ownedPropertyIds: PropertyId[];
-  /** 現金 + 保有物件の評価額。決算・購入・売買のたびに再計算する */
+  /** 月末に確定した未入金収益。1単位 = 1/12 G。物件を譲渡しても本人に残る */
+  accruedIncomeTwelfths: number;
+  /** 現金 + 未入金収益 + 保有物件の評価額 */
   netWorth: number;
   status: PlayerStatusFlags;
   inventory: PlayerInventoryItem[];
@@ -220,7 +222,7 @@ export interface EconomicModifier {
   target: EconomicEffectTarget;
   yieldMultiplier: number;
   valueMultiplier: number;
-  /** この年月の decay 処理(settleMonth)で除去される。null なら永続 */
+  /** この年月の月末まで有効。翌月の settleMonth で除去される。null なら永続 */
   expiresAfter: { year: number; month: number } | null;
 }
 
@@ -289,7 +291,7 @@ export type GameLogDetail =
   | { kind: 'destinationChanged'; fromStationId: StationId; toStationId: StationId }
   /**
    * 経済イベントが発生した。impacts は対象の物件を持っていたプレイヤーごとの件数と、
-   * 評価額の倍率による総資産の変化(収益率の倍率は次の決算に効くため総資産には出ない)
+   * 評価額の倍率による総資産の変化(収益率の倍率は月末の計上時に反映)
    */
   | {
       kind: 'economicEvent';
@@ -326,8 +328,8 @@ export type GameLogDetail =
     }
   /** 破産して脱落した */
   | { kind: 'bankrupt'; playerId: PlayerId; releasedPropertyIds: PropertyId[] }
-  /** 年次決算で物件の年間収益を受け取った(1人1件) */
-  | { kind: 'propertyIncome'; playerId: PlayerId; amount: number; year: number }
+  /** 年次・終了時決算で確定済みの物件収益を受け取った(1人1件) */
+  | { kind: 'propertyIncome'; playerId: PlayerId; amount: number; year: number; early: boolean }
   /** 年次の物件価格改定(件数と平均の変動率) */
   | { kind: 'priceRevision'; up: number; down: number; flat: number; averageRate: number }
   /** ゲームが終了した */
@@ -364,6 +366,7 @@ export interface GameState {
   currentPlayerId: PlayerId;
   turnNumber: number;
   currentMonth: number;
+  /** 4月から翌3月をひとまとまりとする年目(1から始まる) */
   currentYear: number;
   map: GameMap;
   properties: Property[];

@@ -90,17 +90,18 @@ export function formatYield(rate: number): string {
 }
 
 /**
- * 順位表の棒の長さ(0〜100%)。いちばん大きい総資産を 100% として、現金と物件の評価額を積み上げる。
+ * 順位表の棒の長さ(0〜100%)。いちばん大きい総資産を 100% として、現金・未入金収益・物件の評価額を積み上げる。
  * 総資産が 0 以下の表(全員破産など)では 0 にする。
  */
 export function assetBar(
-  holdings: Pick<PlayerHoldings, 'cash' | 'propertyValue'>,
+  holdings: Pick<PlayerHoldings, 'cash' | 'propertyValue' | 'accruedIncome'>,
   maxNetWorth: number,
-): { cash: number; property: number } {
-  if (maxNetWorth <= 0) return { cash: 0, property: 0 };
+): { cash: number; property: number; income: number } {
+  if (maxNetWorth <= 0) return { cash: 0, property: 0, income: 0 };
   const pct = (amount: number) => Math.max(0, Math.min(100, (amount / maxNetWorth) * 100));
   const cash = pct(holdings.cash);
-  return { cash, property: Math.min(100 - cash, pct(holdings.propertyValue)) };
+  const income = Math.min(100 - cash, pct(holdings.accruedIncome));
+  return { cash, income, property: Math.min(100 - cash - income, pct(holdings.propertyValue)) };
 }
 
 /** 買い取りの提示額の刻み(G) */

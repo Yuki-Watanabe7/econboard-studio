@@ -343,7 +343,7 @@ export function ArrivalDetails({
             </thead>
             <tbody>
               {preview.properties.map(
-                ({ property, effectiveYieldRate, income, outlook, shortfall }) => {
+                ({ property, effectiveYieldRate, income, forecast, outlook, shortfall }) => {
                   const owner = G.players.find((p) => p.id === property.ownerPlayerId);
                   return (
                     <tr key={property.id}>
@@ -352,9 +352,9 @@ export function ArrivalDetails({
                         <CategoryBadge category={property.category} />
                       </th>
                       <td>{formatMoney(property.price)}</td>
-                      <td title={`年間収益 ${formatMoney(income)}`}>
+                      <td title={`年換算収益 ${formatMoney(income)}`}>
                         {formatPercent(effectiveYieldRate)}
-                        <span className="figure-note">年{formatMoney(income)}</span>
+                        <span className="figure-note">3月末 {formatMoney(forecast)}</span>
                       </td>
                       <td>
                         {owner ? (

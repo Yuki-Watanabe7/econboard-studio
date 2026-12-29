@@ -40,7 +40,7 @@ data/ (編集対象データ) → rules/ (純粋関数) → game.ts (boardgame.i
 - プレイヤー ID は boardgame.io の playerID(`'0'`〜`'3'`)と一致させている。
 - **駅の `connectedStationIds` / `propertyIds` は手書きしない。** `sampleData.ts` の `buildStations` が routes / properties から自動導出する。マップ編集は `src/game/data/`(regions / stations / routes / properties / events)のみ変更する。
 - データ整合性は `schema.ts` の Zod スキーマ + `validateGameData`(ID 参照検査)で担保し、`__tests__/data.test.ts` が常時検証。データを編集したらこのテストが安全網になる。
-- 時間進行: 全プレイヤー手番一巡 = 1ヶ月(`settlement.ts` の `advanceMonth`)。月次処理で経済 modifier の期限切れ除去、12月終了時に年次決算(`settleYear`)で物件収益を支払う。経済イベントは適用時に期限付き `EconomicModifier` になり、収益率/評価額に倍率で効く。
+- 時間進行: 全プレイヤー手番一巡 = 1ヶ月(`settlement.ts` の `advanceMonth`)。月次処理で経済 modifier の期限切れ除去、3月末に年次決算(`settleYear`)で物件収益を支払う。経済イベントは適用時に期限付き `EconomicModifier` になり、収益率/評価額に倍率で効く。
 - 画面に結果を見せたいログには、`addLog` の最後の引数で小さな構造化データ `GameLogDetail`(種類・プレイヤー ID・金額・ID 参照のみ。`types.ts`)を添える。文言(`message`)は人が読むためのもので、画面の判定に使わない。
 - ログ ID・トレード ID は `GameState` 内のカウンタ(`nextLogId` / `nextTradeOfferId`)で採番する(純粋性維持のため `Date.now()` 等は使わない)。サイコロを振った回数 `diceRollCount` も同様のカウンタで、画面はこの値の変化でサイコロの演出を始める(出目が同じ振り直しでも区別できる)。
 

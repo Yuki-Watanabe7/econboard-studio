@@ -5,6 +5,7 @@ import type { EconomicEvent, GameState, PropertyId } from '../game/types';
 import { CategoryBadge, CategoryTile } from './art/CategoryArt';
 import { PlayerTag } from './art/PlayerPiece';
 import { ModifierTags, MoneyGlossary, PropertyFigures } from './assets/PropertyFacts';
+import { formatYield } from './assets/assets';
 import { formatMoney, playerColor } from './constants';
 import { Icon } from './Icon';
 
@@ -37,7 +38,7 @@ interface PropertyListProps {
 }
 
 /**
- * 現在手番のプレイヤーがいる駅の物件。物件ごとに業種の絵札・価格・年間収益・所有者と、
+ * 現在手番のプレイヤーがいる駅の物件。物件ごとに業種の絵札・価格・収益見込み・所有者と、
  * 今買えるか(買えないなら理由)を1枚のカードにまとめ、買える物件は「〇〇Gで購入」で買う。
  * 購入の可否はルール層の判定(getPropertyActions)をそのまま使い、画面では判定しない。
  */
@@ -154,8 +155,20 @@ function PurchaseCard({
       <PropertyFigures appraisal={appraisal} />
       <ModifierTags appraisal={appraisal} economicEvents={economicEvents} />
       <div className="property-levels">
-        <Level label="リスク" value={property.riskLevel} />
-        <Level label="成長性" value={property.growthPotential} />
+        {appraisal.revision ? (
+          <>
+            <Level
+              label={`振れ幅 ±${formatYield(appraisal.revision.amplitude)}`}
+              value={property.riskLevel}
+            />
+            <Level
+              label={`成長率 ${appraisal.revision.drift > 0 ? '+' : ''}${formatYield(appraisal.revision.drift)}`}
+              value={property.growthPotential}
+            />
+          </>
+        ) : (
+          <span className="muted">最終年のため価格改定なし</span>
+        )}
       </div>
       {property.description && <p className="property-description">{property.description}</p>}
       <div className="property-action">

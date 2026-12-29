@@ -11,14 +11,18 @@ import { sampleEvents } from '../sampleData';
 import { giveProperty, setupState } from './testUtils';
 
 describe('addMonths / compareYearMonth', () => {
-  it('年をまたぐ加算ができる', () => {
-    expect(addMonths({ year: 1, month: 4 }, 11)).toEqual({ year: 2, month: 3 });
-    expect(addMonths({ year: 1, month: 12 }, 1)).toEqual({ year: 2, month: 1 });
+  it('12月から1月は同じ年度で、3月から4月で次の年度になる', () => {
+    expect(addMonths({ year: 1, month: 4 }, 11)).toEqual({ year: 1, month: 3 });
+    expect(addMonths({ year: 1, month: 12 }, 1)).toEqual({ year: 1, month: 1 });
+    expect(addMonths({ year: 1, month: 3 }, 1)).toEqual({ year: 2, month: 4 });
+    expect(addMonths({ year: 2, month: 4 }, -1)).toEqual({ year: 1, month: 3 });
   });
 
   it('年月を比較できる', () => {
     expect(compareYearMonth({ year: 1, month: 4 }, { year: 1, month: 4 })).toBe(0);
-    expect(compareYearMonth({ year: 1, month: 12 }, { year: 2, month: 1 })).toBeLessThan(0);
+    expect(compareYearMonth({ year: 1, month: 12 }, { year: 1, month: 1 })).toBeLessThan(0);
+    expect(compareYearMonth({ year: 1, month: 3 }, { year: 2, month: 4 })).toBeLessThan(0);
+    expect(compareYearMonth({ year: 2, month: 4 }, { year: 2, month: 3 })).toBeLessThan(0);
   });
 });
 
@@ -36,8 +40,8 @@ describe('applyEconomicEvent', () => {
     expect(modifier.target).toEqual({ type: 'region', id: 'bayside' });
     expect(modifier.yieldMultiplier).toBe(1.5);
     expect(modifier.valueMultiplier).toBe(1); // 未指定は 1.0
-    // 4月適用 + 12ヶ月継続 → 翌年3月まで有効
-    expect(modifier.expiresAfter).toEqual({ year: 2, month: 3 });
+    // 4月適用 + 12ヶ月継続 → 1年目の3月まで有効
+    expect(modifier.expiresAfter).toEqual({ year: 1, month: 3 });
   });
 
   it('地域好況イベントは対象地域の物件収益率を上げる', () => {

@@ -8,13 +8,16 @@ import type {
   StationId,
 } from '../types';
 import {
+  accruedIncome,
   assessPropertyValue,
+  forecastIncomeTwelfths,
   calculatePropertyIncome,
   getModifiersFor,
   getValueMultiplier,
   getYieldMultiplier,
 } from './economy';
 import { findStation } from './helpers';
+import { GROWTH_DRIFT, RISK_AMPLITUDE } from './propertyValuation';
 import { buildFinalRanking } from './settlement';
 
 /**
@@ -24,7 +27,7 @@ import { buildFinalRanking } from './settlement';
  * - 価格: 購入に必要な額。年次の価格改定(propertyValuation.ts)で恒久的に変わる
  * - 基準価格: ゲーム開始時の価格。価格改定の基準で、ゲーム中は変わらない
  * - 評価額: 価格 × 経済イベントの評価額の倍率。総資産に入る(イベントの期限が切れると価格に戻る)
- * - 年間収益: 価格 × 基準収益率 × 経済イベントの収益率の倍率。年次決算で受け取る(決算時の倍率で決まる)
+ * - 年換算収益: 価格 × 基準収益率 × 経済イベントの収益率の倍率。毎月末に1/12を計上する
  * 計算は economy.ts(総資産・決算と同じ関数)に任せ、ここでは並べるだけにする。
  */
 export interface PropertyAppraisal {
@@ -46,8 +49,13 @@ export interface PropertyAppraisal {
   yieldMultiplier: number;
   /** 今の収益率 = 基準収益率 × 収益率の倍率 */
   effectiveYieldRate: number;
-  /** 今の経済状況での年間収益(年次決算で受け取る額の見込み) */
+  /** 今の経済状況での年換算収益 */
   income: number;
+  /** 今月から3月末までの収益見込み。個別表示はG、合算には丸める前の値を使う */
+  forecast: number;
+  forecastTwelfths: number;
+  /** 次の価格改定の成長率と振れ幅。最終年は改定なし */
+  revision: { drift: number; amplitude: number } | null;
   /** 経済イベントがない場合の年間収益(価格 × 基準収益率) */
   baseIncome: number;
   /** この物件(地域・業種)に効いている経済イベントの効果(発生した順) */
@@ -64,6 +72,7 @@ export function appraiseProperty(
   const station = findStation(state, property.stationId);
   if (!station) return null;
   const { economicState } = state;
+  const forecastTwelfths = forecastIncomeTwelfths(state, property, station.regionId);
   const yieldMultiplier = getYieldMultiplier(economicState, station.regionId, property.category);
   return {
     property,
@@ -78,6 +87,15 @@ export function appraiseProperty(
     yieldMultiplier,
     effectiveYieldRate: property.baseYieldRate * yieldMultiplier,
     income: calculatePropertyIncome(property, station.regionId, economicState),
+    revision:
+      state.currentYear < state.gameLengthYears && !state.gameOver
+        ? {
+            drift: GROWTH_DRIFT[property.growthPotential],
+            amplitude: RISK_AMPLITUDE[property.riskLevel],
+          }
+        : null,
+    forecastTwelfths,
+    forecast: Math.round(forecastTwelfths / 12),
     baseIncome: Math.round(property.price * property.baseYieldRate),
     modifiers: getModifiersFor(economicState, station.regionId, property.category),
   };
@@ -100,10 +118,13 @@ export interface PlayerHoldings {
   cash: number;
   /** 保有物件の評価額の合計 */
   propertyValue: number;
-  /** 総資産(Player.netWorth。現金 + 評価額の合計で、順位の基準) */
+  /** 総資産(Player.netWorth。現金 + 未入金収益 + 評価額の合計で、順位の基準) */
   netWorth: number;
-  /** 今の経済状況での年間収益の合計(次の年次決算の見込み) */
+  /** 今の経済状況での年換算収益の合計 */
   annualIncome: number;
+  accruedIncome: number;
+  /** 未入金収益と今月以降の見込みを合算した入金予想 */
+  expectedPayout: number;
   /** 総資産の順位(最終順位と同じ規則: 同額は同順位、破産者は下位) */
   rank: number;
   bankrupt: boolean;
@@ -131,6 +152,10 @@ export function buildHoldings(state: GameState): PlayerHoldings[] {
       cash: player.cash,
       propertyValue: properties.reduce((sum, a) => sum + a.value, 0),
       netWorth: player.netWorth,
+      accruedIncome: accruedIncome(player),
+      expectedPayout: Math.round(
+        properties.reduce((sum, a) => sum + a.forecastTwelfths, player.accruedIncomeTwelfths) / 12,
+      ),
       annualIncome: properties.reduce((sum, a) => sum + a.income, 0),
       rank: rankOf.get(player.id) ?? state.players.length,
       bankrupt,
