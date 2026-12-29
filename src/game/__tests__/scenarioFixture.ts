@@ -45,6 +45,7 @@ const stations = buildStations(
 export const testScenario: GameScenario = {
   id: 'delta-test',
   name: '河口',
+  destinationReward: { base: 100, perStep: 50, maxSteps: 3 },
   startStationId: 'port',
   properties,
   map: {

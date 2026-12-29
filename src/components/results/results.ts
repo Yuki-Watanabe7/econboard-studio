@@ -303,7 +303,9 @@ export function buildResultRows(
             art: { type: 'icon', icon: 'flag' },
             kicker: '次の目的地',
             title: stationName(after, detail.toStationId),
-            notes: [`全員が目指す次の駅${region ? `(${region.name})` : ''}。地図の赤い旗で示す`],
+            notes: [
+              `${region ? region.name + '・' : ''}先着で +${formatMoney(detail.reward)}。報酬は抽選時に確定`,
+            ],
             stationId: detail.toStationId,
             previousDestinationId: detail.fromStationId,
           }),

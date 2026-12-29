@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { propertyCandidateIds } from '../data/tokyo/scenario';
 import { createInitialState, INITIAL_CASH } from '../initialState';
-import { DESTINATION_REWARD, resolveDestinationArrival } from '../rules/destination';
+import { resolveDestinationArrival } from '../rules/destination';
 import { updatePlayer } from '../rules/helpers';
 import { buyProperty } from '../rules/property';
 import {
@@ -15,6 +15,10 @@ import { PROPERTY_CATEGORIES, type GameState, type Property, type RuleResult } f
 
 const scenario = getScenario('tokyo-subway');
 const { map, properties } = scenario;
+// 6歩(スタートからの最短歩数の中央値)と、上限まで離れた場合の報酬。
+const { base, perStep, maxSteps } = scenario.destinationReward;
+const typicalReward = base + 6 * perStep;
+const maximumReward = base + maxSteps * perStep;
 const stationById = new Map(map.stations.map((s) => [s.id, s]));
 const wardOf = (p: Property) => stationById.get(p.stationId)!.regionId;
 const CENTRAL_WARDS = new Set(['千代田区', '中央区', '港区']);
@@ -98,8 +102,8 @@ describe('東京地下鉄パイロットの物件', () => {
       expect(p.basePrice).toBe(p.price);
       expect(p.price % 100).toBe(0);
       expect(p.price).toBeGreaterThanOrEqual(500);
-      // 最も高い物件も、初期現金に目的地報酬3回分を足せば届く。
-      expect(p.price).toBeLessThanOrEqual(INITIAL_CASH + 3 * DESTINATION_REWARD);
+      // 最も高い物件も、初期現金に遠距離の目的地報酬3回分を足せば届く。
+      expect(p.price).toBeLessThanOrEqual(INITIAL_CASH + 3 * maximumReward);
       expect(p.baseYieldRate).toBeGreaterThanOrEqual(0.08);
       expect(p.baseYieldRate).toBeLessThanOrEqual(0.18);
       // 値動きの大きな物件には、振れ幅を引き受けるだけの成長か収益を持たせる。
@@ -137,8 +141,8 @@ describe('東京地下鉄パイロットの物件', () => {
     const propertyWards = new Set(properties.map(wardOf));
     expect(propertyWards).toEqual(new Set(map.regions.map((r) => r.id)));
     expect(propertyWards.size).toBe(21);
-    // どの区にも小口の物件があり、目的地報酬1回分で買える。
-    expect(Math.max(...small.map((p) => p.price))).toBeLessThanOrEqual(DESTINATION_REWARD);
+    // どの区にも小口の物件があり、標準的な目的地報酬1回分で買える。
+    expect(Math.max(...small.map((p) => p.price))).toBeLessThanOrEqual(typicalReward);
     for (const ward of propertyWards) {
       expect(
         small.some((p) => wardOf(p) === ward),
@@ -164,6 +168,7 @@ describe('東京地下鉄パイロットの物件', () => {
 
   it('既存の購入・目的地報酬・年次決算・価格改定でそのまま扱える', () => {
     let state = createInitialState(2, { scenarioId: scenario.id, startingItemIds: [] });
+    const reward = state.currentDestinationReward;
     for (const id of ['0', '1']) {
       state = updatePlayer(state, id, (p) => ({ ...p, currentStationId: 'G11' }));
     }
@@ -174,11 +179,11 @@ describe('東京地下鉄パイロットの物件', () => {
     state = unwrap(
       resolveDestinationArrival({ ...state, currentDestinationStationId: 'G11' }, '0', () => 0),
     );
-    expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD);
+    expect(state.players[0].cash).toBe(INITIAL_CASH + reward);
     state = unwrap(buyProperty(state, '0', 'G11-department'));
 
     state = advanceMonth({ ...state, currentMonth: 3, gameLengthYears: 1 }, () => 0.5);
-    expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD - 11000 + 92);
+    expect(state.players[0].cash).toBe(INITIAL_CASH + reward - 11000 + 92);
     expect(state.players[1].cash).toBe(INITIAL_CASH - 1300 + 16);
     expect(state.players[0].netWorth).toBe(state.players[0].cash + 11000);
 

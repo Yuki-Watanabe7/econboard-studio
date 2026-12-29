@@ -609,6 +609,17 @@ input {
   font-size: 1rem;
 }
 
+.destination-reward,
+.player-distance {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  color: var(--gold);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
 .destination-chip-label {
   font-size: 0.75rem;
 }
@@ -1722,10 +1733,15 @@ input {
 
 .move-candidates {
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   flex-direction: column;
-  max-height: 52%;
+  max-height: clamp(52%, 190px, 65%);
   min-height: 0;
+  overflow-y: auto;
+}
+
+.move-panel:has(> .move-empty) .move-candidates {
+  max-height: max(65%, 100% - 105px);
 }
 
 .move-candidates h3 {
@@ -1777,12 +1793,31 @@ input {
   font-size: 0.8rem;
 }
 
+.move-goal {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.goal-distance {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.goal-closer {
+  color: var(--gold);
+}
+
 .candidate-list {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   gap: 3px;
-  min-height: 88px;
+  min-height: 64px;
   margin: 0;
   padding: 0;
   overflow-y: auto;

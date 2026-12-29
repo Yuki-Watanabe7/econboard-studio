@@ -37,6 +37,32 @@ function formatDiceRollMessage(playerName: string, rolls: number[], isReroll: bo
   return `${playerName} は${label}: ${rolls.join(' + ')} = ${total}`;
 }
 
+/**
+ * 駅間の接続を1歩として目的地から幅優先で数える。最短経路は同じ駅を2度通らないため、
+ * 即時の引き返しや行き止まりの折り返しは不要。出目ちょうどの候補は getReachableStations で別に求める。
+ */
+export function distancesToDestination(
+  map: GameMap,
+  destination: StationId,
+): Map<StationId, number> {
+  const adjacency = buildAdjacency(map);
+  const distances = new Map<StationId, number>();
+  if (!adjacency.has(destination)) return distances;
+
+  distances.set(destination, 0);
+  const queue = [destination];
+  for (let i = 0; i < queue.length; i++) {
+    const station = queue[i];
+    const steps = distances.get(station)!;
+    for (const neighbor of adjacency.get(station) ?? []) {
+      if (distances.has(neighbor)) continue;
+      distances.set(neighbor, steps + 1);
+      queue.push(neighbor);
+    }
+  }
+  return distances;
+}
+
 function buildAdjacency(map: GameMap): Map<StationId, StationId[]> {
   const adjacency = new Map<StationId, StationId[]>();
   for (const station of map.stations) {

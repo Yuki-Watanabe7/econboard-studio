@@ -218,6 +218,11 @@ export const scenarioSchema = gameDataSchema
     id: nonEmpty,
     name: nonEmpty,
     startStationId: nonEmpty,
+    destinationReward: z.object({
+      base: z.number().int().positive(),
+      perStep: z.number().int().nonnegative(),
+      maxSteps: z.number().int().positive(),
+    }),
     economicEvents: z.array(economicEventSchema),
     cashEvents: z.array(cashEventSchema),
     geography: geographySchema.optional(),

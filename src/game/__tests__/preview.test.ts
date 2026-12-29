@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../initialState';
-import { DESTINATION_REWARD } from '../rules/destination';
 import { updatePlayer } from '../rules/helpers';
 import { buildArrivalPreview } from '../rules/preview';
 import type { GameState } from '../types';
@@ -74,7 +73,7 @@ describe('移動先候補の到着プレビュー', () => {
     const state: GameState = { ...base, currentDestinationStationId: empty.id };
     const preview = buildArrivalPreview(state, '0', empty.id)!;
     expect(preview.isDestination).toBe(true);
-    expect(preview.destinationReward).toBe(DESTINATION_REWARD);
+    expect(preview.destinationReward).toBe(state.currentDestinationReward);
     expect(preview.properties).toEqual([]);
     expect(preview.affordableCount).toBe(0);
 
