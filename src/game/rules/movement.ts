@@ -1,5 +1,5 @@
 import type { GameMap, GameState, PlayerId, RuleResult, StationId } from '../types';
-import { addLog, findPlayer, findStation, updatePlayer } from './helpers';
+import { addLog, findPlayer, findStation, updatePlayer, PAYMENT_REQUIRED } from './helpers';
 
 /**
  * サイコロを振る。乱数生成器を注入することでテスト可能にする。
@@ -300,6 +300,7 @@ export function applyDiceRoll(
   random: () => number,
   options: { isReroll?: boolean } = {},
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };
@@ -329,6 +330,7 @@ export function movePlayer(
   playerId: PlayerId,
   toStationId: StationId,
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };

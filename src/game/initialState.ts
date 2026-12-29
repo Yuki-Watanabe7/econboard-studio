@@ -92,6 +92,7 @@ export function createInitialState(
       },
     ],
     pendingTradeOffer: null,
+    pendingPayment: null,
     economicState: { activeModifiers: [], forecast: null },
     currentDestinationStationId: destinationStationId,
     currentDestinationReward: destinationReward,

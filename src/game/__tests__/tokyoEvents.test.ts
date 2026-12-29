@@ -8,6 +8,7 @@ import { createInitialState, INITIAL_CASH } from '../initialState';
 import { assessPropertyValue, calculatePropertyIncome } from '../rules/economy';
 import { updatePlayer } from '../rules/helpers';
 import { buildHoldings } from '../rules/holdings';
+import { sellProperties } from '../rules/sales';
 import { advanceMonth } from '../rules/settlement';
 import { resolveStationArrival } from '../rules/stationEffects';
 import { getScenario } from '../scenarios';
@@ -146,17 +147,25 @@ describe('東京地下鉄のイベント', () => {
     expect(after.gameOver).toBe(false);
   });
 
-  it.each([299, 300])('屋台の出店料で手持ちが%dGのときの支払いと破産', (cash) => {
+  it.each([299, 300])('屋台の出店料に手持ち%dGで、1G不足なら緊急売却して支払う', (cash) => {
     const owner = giveProperty(initial, '0', 'G16-hostel');
     const state = updatePlayer(owner, '0', (p) => ({ ...p, cash }));
     const after = arrive(state, 'cashEvent', 'tokyo-cash-stall-fee');
-    const short = cash < 300;
-    expect(after.players[0].cash).toBe(0);
-    expect(after.players[0].status.bankrupt).toBe(short);
-    expect(after.properties.find((p) => p.id === 'G16-hostel')?.ownerPlayerId).toBe(
-      short ? null : '0',
-    );
-    expect(after.gameOver).toBe(short);
+    if (cash === 300) {
+      expect(after.pendingPayment).toBeNull();
+      expect(after.players[0].cash).toBe(0);
+      expect(after.players[0].ownedPropertyIds).toEqual(['G16-hostel']);
+    } else {
+      expect(after.pendingPayment?.amount).toBe(300);
+      expect(after.players[0].cash).toBe(299);
+      const paid = sellProperties(after, '0', ['G16-hostel'], after.pendingPayment!.id);
+      if (!paid.ok) throw new Error(paid.reason);
+      expect(paid.state.pendingPayment).toBeNull();
+      expect(paid.state.players[0].cash).toBe(2099);
+      expect(paid.state.players[0].ownedPropertyIds).toEqual([]);
+      expect(paid.state.properties.find((p) => p.id === 'G16-hostel')?.ownerPlayerId).toBeNull();
+      expect(paid.state.gameOver).toBe(false);
+    }
   });
 
   it.each(['event', 'cashEvent'] as const)(

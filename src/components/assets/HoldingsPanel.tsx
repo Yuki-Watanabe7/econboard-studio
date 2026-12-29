@@ -19,6 +19,7 @@ interface HoldingsPanelProps {
   selectedPlayerId: PlayerId;
   onSelectPlayer: (playerId: PlayerId) => void;
   /** 保有物件の駅を地図で見る */
+  onSell?: () => void;
   onShowStation: (stationId: StationId) => void;
   economicEvents: EconomicEvent[];
 }
@@ -36,6 +37,7 @@ export function HoldingsPanel({
   selectedPlayerId,
   onSelectPlayer,
   onShowStation,
+  onSell,
   economicEvents,
 }: HoldingsPanelProps) {
   const ordered = [...holdings].sort(
@@ -114,6 +116,11 @@ export function HoldingsPanel({
             <PlayerPieceIcon playerId={selected.playerId} retired={selected.bankrupt} size={20} />
             {nameOf(selected.playerId)} の保有物件
           </h3>
+          {onSell && selected.playerId === currentPlayerId && (
+            <button type="button" className="button-secondary button-small" onClick={onSell}>
+              物件を売却する
+            </button>
+          )}
           <dl className="holdings-totals">
             <div>
               <dt>未入金収益</dt>

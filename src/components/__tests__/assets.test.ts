@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { giveProperty } from '../../game/__tests__/testUtils';
 import { sampleEvents } from '../../game/data/events';
 import { createInitialState } from '../../game/initialState';
+import { chargePlayer } from '../../game/rules/bankruptcy';
 import { applyEconomicEvent } from '../../game/rules/economy';
 import { updatePlayer } from '../../game/rules/helpers';
 import { appraiseProperty, buildHoldings } from '../../game/rules/holdings';
@@ -390,6 +391,19 @@ describe('ゲーム画面の資産まわり', () => {
     expect(count(html, /class="player-card-name player-card-open"/g)).toBe(2);
     expect(html.indexOf('<dt>総資産</dt>')).toBeLessThan(html.indexOf('<dt>現金</dt>'));
     expect(html).toContain('rank-badge rank-badge--top');
+  });
+
+  it('支払いを保留すると緊急売却の画面に請求・不足・各物件の手取りを表示する', () => {
+    const state = giveProperty(createInitialState(2), '0', DEPARTMENT);
+    const result = chargePlayer(state, '0', state.players[0].cash + 1, '維持費');
+    if (!result.ok) throw new Error(result.reason);
+    const html = renderBoard(result.state);
+    expect(html).toContain('緊急売却');
+    expect(html).toContain('維持費');
+    expect(html).toContain('不足 1G');
+    expect(html).toContain('2,800G');
+    expect(html).toContain('支払い未確定');
+    expect(html).toMatch(/disabled=""[^>]*>0件を売却して支払う/);
   });
 
   it('右のパネルに「資産」のタブを置く', () => {

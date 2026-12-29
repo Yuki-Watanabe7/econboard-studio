@@ -1,5 +1,5 @@
 import type { CashEvent, GameState, Player, PlayerId, RuleResult } from '../types';
-import { addLog, findPlayer, updatePlayer } from './helpers';
+import { addLog, findPlayer, updatePlayer, PAYMENT_REQUIRED } from './helpers';
 import { chargePlayer, solventPlayers } from './bankruptcy';
 import { calculateNetWorth, recalculateAllNetWorth } from './settlement';
 
@@ -47,9 +47,10 @@ function grantCash(
 /**
  * 所持金イベントを到着プレイヤーに適用する。
  * - 収入系: 現金を加算して総資産を再計算する
- * - 支払い系: chargePlayer に委譲する(現金不足なら破産処理が発動する)
+ * - 支払い系: chargePlayer に委譲する(現金不足なら緊急売却または破産)
  */
 export function applyCashEvent(state: GameState, playerId: PlayerId, event: CashEvent): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };

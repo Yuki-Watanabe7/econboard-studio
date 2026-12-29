@@ -9,7 +9,7 @@ import type {
   ShopOffer,
   TurnStage,
 } from '../types';
-import { addLog, findPlayer, updatePlayer } from './helpers';
+import { addLog, findPlayer, updatePlayer, PAYMENT_REQUIRED } from './helpers';
 import { chargePlayer } from './bankruptcy';
 import { applyDiceRoll } from './movement';
 import { recalculateAllNetWorth } from './settlement';
@@ -148,6 +148,7 @@ export function buyShopItem(
   offer: ShopOffer,
   items: ItemDefinition[],
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };
@@ -253,6 +254,7 @@ export function handleUseItem(
   itemDefinitions: ItemDefinition[],
   random: () => number,
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   if (state.gameOver) {
     return { ok: false, reason: 'ゲームは終了しているためアイテムを使用できない' };
   }

@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { shopOffers } from '../../game/data/items';
 import { EconBoardGame } from '../../game/game';
+import { chargePlayer } from '../../game/rules/bankruptcy';
+import { sellProperties } from '../../game/rules/sales';
 import { applyCashEvent } from '../../game/rules/cashEvents';
 import { resolveDestinationArrival } from '../../game/rules/destination';
 import { applyEconomicEvent } from '../../game/rules/economy';
@@ -119,14 +121,28 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows.map((r) => r.logId)).toEqual([...rows.map((r) => r.logId)].sort((a, b) => a - b));
   });
 
+  it('緊急売却の手取りと一度だけ引き落とした請求額を順に表示する', () => {
+    const base = setupState();
+    const property = base.properties[0];
+    const state = giveProperty(base, '0', property.id);
+    const amount = state.players[0].cash + 1;
+    const pending = ok(chargePlayer(state, '0', amount, '納税'));
+    const paid = ok(sellProperties(pending, '0', [property.id], pending.pendingPayment!.id));
+    const rows = rowsOf(pending, paid);
+    expect(rows.map((r) => r.kind)).toEqual(['propertiesSold', 'cash']);
+    expect(rows[0].notes.join('')).toContain(property.name);
+    expect(rows[0].amounts[0].amount).toBe(Math.floor(property.price * 0.7));
+    expect(rows[1].amounts[0].amount).toBe(-amount);
+  });
+
   it('支払えない所持金イベントは不足額を添え、続けて破産の行を出す', () => {
-    const start = setCash(giveProperty(setupState(3), '0', 'prop-central-bakery'), '0', 300);
+    const start = setCash(giveProperty(setupState(3), '0', 'prop-central-bakery'), '0', 100);
     const after = ok(applyCashEvent(start, '0', cashEvent('cash-local-tax')));
     const rows = rowsOf(start, after);
     expect(rows.map((r) => r.kind)).toEqual(['cashEvent', 'bankrupt']);
     expect(rows[0].tone).toBe('bankrupt');
-    expect(rows[0].amounts).toEqual([{ playerId: '0', amount: -300, label: '支払い' }]);
-    expect(rows[0].notes).toContain('700G が足りず、支払いきれなかった');
+    expect(rows[0].amounts).toEqual([{ playerId: '0', amount: -100, label: '支払い' }]);
+    expect(rows[0].notes).toContain('900G が足りず、支払いきれなかった');
     expect(rows[1].title).toBe('プレイヤー1が破産して脱落');
     expect(rows[1].notes[0]).toContain('中央ベーカリー');
   });
@@ -368,6 +384,12 @@ describe('実際の手番での結果の行(両シナリオ)', () => {
           ? rolled.currentDestinationStationId
           : rolled.reachableStationIds[rolled.reachableStationIds.length - 1];
         step(() => client.moves.moveTo(target));
+        const payment = client.getState()!.G.pendingPayment;
+        if (payment) {
+          const payer = client.getState()!.G.players.find((p) => p.id === payment.playerId)!;
+          step(() => client.moves.sellProperties(payer.ownedPropertyIds, payment.id));
+          expect(client.getState()!.G.pendingPayment).toBeNull();
+        }
         const arrived = client.getState()!.G;
         if (arrived.gameOver) break;
         const here = arrived.players.find((p) => p.id === arrived.currentPlayerId)!;

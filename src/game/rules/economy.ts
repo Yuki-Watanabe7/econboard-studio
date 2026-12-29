@@ -10,7 +10,7 @@ import type {
   RuleResult,
 } from '../types';
 import { addMonths, compareYearMonth, monthsUntilSettlement } from './calendar';
-import { addLog, findStation } from './helpers';
+import { addLog, findStation, PAYMENT_REQUIRED } from './helpers';
 import { synergyBonusAt, type SynergyBasis } from './synergy';
 
 export { addMonths, compareYearMonth };
@@ -170,6 +170,7 @@ export function isEventActive(state: GameState, event: EconomicEvent) {
  * ログには対象の物件を持っていたプレイヤーごとの件数と総資産の変化を添える(画面の結果表示に使う)。
  */
 export function applyEconomicEvent(state: GameState, event: EconomicEvent): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   if (event.effects.length === 0) {
     return { ok: false, reason: `イベント ${event.id} に効果が定義されていない` };
   }

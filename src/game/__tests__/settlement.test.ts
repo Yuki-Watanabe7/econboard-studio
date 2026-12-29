@@ -143,7 +143,8 @@ describe('月末の帰属', () => {
   it('未入金収益は使えず、破産で失う。再購入した人には新しい保有分だけ入る', () => {
     const start = giveProperty(setupState(3), '0', BAKERY);
     const may = advanceMonth(start, rand);
-    const failed = unwrap(chargePlayer(may, '0', INITIAL_CASH + 1, '不足'));
+    // 物件を緊急売却しても1G足りない。未入金分は引き落としに使えない。
+    const failed = unwrap(chargePlayer(may, '0', INITIAL_CASH + 840 + 1, '不足'));
     expect(failed.players[0]).toMatchObject({
       netWorth: 0,
       cash: 0,

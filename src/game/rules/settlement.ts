@@ -1,6 +1,6 @@
 import type { FinalRankingEntry, GameState, RuleResult } from '../types';
 import { addMonths, monthsUntilSettlement, SETTLEMENT_MONTH } from './calendar';
-import { addLog, findPlayer, findStation, updatePlayer } from './helpers';
+import { addLog, findPlayer, findStation, updatePlayer, PAYMENT_REQUIRED } from './helpers';
 import {
   accruedIncome,
   calculatePropertyIncome,
@@ -178,6 +178,7 @@ export function endPlayerTurn(
   isLastPlayerInRound: boolean,
   random: () => number,
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   let next: GameState = {
     ...state,
     turnNumber: state.turnNumber + 1,

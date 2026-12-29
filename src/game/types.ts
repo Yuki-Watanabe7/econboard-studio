@@ -276,6 +276,7 @@ export interface GameScenario {
 export type GameLogType =
   | 'system'
   | 'move'
+  | 'sale'
   | 'purchase'
   | 'settlement'
   | 'trade'
@@ -327,6 +328,14 @@ export type GameLogDetail =
   | { kind: 'itemUsed'; playerId: PlayerId; itemId: ItemId; cash?: number }
   /** 物件を購入した */
   | { kind: 'propertyBought'; playerId: PlayerId; propertyId: PropertyId; price: number }
+  /** 物件の売却手取り。緊急売却の請求分は別の cash に記録する */
+  | {
+      kind: 'propertiesSold';
+      playerId: PlayerId;
+      propertyIds: PropertyId[];
+      proceeds: number;
+      emergency: boolean;
+    }
   /** トレードの提案・成立・拒否・期限切れ・無効化(offer はそのときの内容) */
   | {
       kind: 'trade';
@@ -336,7 +345,7 @@ export type GameLogDetail =
   /** 破産して脱落した */
   | { kind: 'bankrupt'; playerId: PlayerId; releasedPropertyIds: PropertyId[] }
   /**
-   * 購入・取引・破産で所有者が替わり、商圏・産業の相乗効果の段階が変わった(rules/synergy.ts)。
+   * 購入・売却・取引・破産で所有者が替わり、商圏・産業の相乗効果の段階が変わった(rules/synergy.ts)。
    * before / after は加算率(0.1 = +10%)。suspended は変化後に経済イベントで止まっていること
    */
   | {
@@ -394,6 +403,8 @@ export interface GameState {
   properties: Property[];
   logs: GameLogEntry[];
   pendingTradeOffer: TradeOffer | null;
+  /** 緊急売却で支払える請求。売却前の金額を固定し、確定時まで引き落とさない */
+  pendingPayment: { id: number; playerId: PlayerId; amount: number; description: string } | null;
   economicState: EconomicState;
   /**
    * 現在の目的地駅(全プレイヤー共通)。到着したプレイヤーは報酬を得て、
