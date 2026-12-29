@@ -21,14 +21,16 @@ const PIP_SPACING = 7.6;
  * 盤面を埋め尽くさないよう、駅マークの下辺に小さく重ねる。
  */
 function OwnershipPips({ kind, owners }: { kind: MarkerKind; owners: (PlayerId | null)[] }) {
-  const start = -((owners.length - 1) * PIP_SPACING) / 2;
+  // 4件でも3件のときと同じ幅に収め、左右の駅名に重ねない。
+  const spacing = owners.length > 3 ? (2 * PIP_SPACING) / (owners.length - 1) : PIP_SPACING;
+  const start = -((owners.length - 1) * spacing) / 2;
   return (
     <g className="station-pips" transform={`translate(0 ${PIP_Y[kind]})`}>
       {owners.map((owner, i) => (
         <circle
           key={i}
-          cx={start + i * PIP_SPACING}
-          r={3.4}
+          cx={start + i * spacing}
+          r={Math.min(3.4, (spacing - 1) / 2)}
           className={owner ? 'station-pip station-pip--owned' : 'station-pip'}
           style={owner ? { fill: playerColor(owner) } : undefined}
         />

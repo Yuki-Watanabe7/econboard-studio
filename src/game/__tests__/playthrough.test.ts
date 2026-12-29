@@ -277,8 +277,12 @@ describe('再プレイ', () => {
     playToEnd(first);
     expect(first.getState()!.G.properties.some((p) => p.price !== p.basePrice)).toBe(true);
 
-    const again = startGame(setup, 'replay-3y').getState()!.G;
+    const replay = startGame(setup, 'replay-3y');
+    const again = replay.getState()!.G;
     expect(again.properties.every((p) => p.price === p.basePrice)).toBe(true);
     expect(again.properties).toEqual(getScenario('tokyo-subway').properties);
+    // 同じシード・同じ行動選択で、購入、乱数を使う年次改定、最終順位まで再現する。
+    playToEnd(replay);
+    expect(replay.getState()!.G).toEqual(first.getState()!.G);
   });
 });

@@ -39,33 +39,62 @@ describe('東京地下鉄のイベント', () => {
     const state = arrive(initial, 'event', event.id);
     expect(state.logs.at(-1)?.message).toContain(event.name);
     expect(state.logs.at(-1)?.message).toContain('架空');
-    const [effect] = event.effects;
-    const yieldRate = effect.yieldMultiplier ?? 1;
-    const valueRate = effect.valueMultiplier ?? 1;
-    expect(yieldRate).toBeGreaterThanOrEqual(0.9);
-    expect(yieldRate).toBeLessThanOrEqual(1.1);
-    expect(valueRate).toBeGreaterThanOrEqual(0.95);
-    expect(valueRate).toBeLessThanOrEqual(1.05);
-    expect([yieldRate, valueRate]).not.toEqual([1, 1]);
+    for (const effect of event.effects) {
+      const yieldRate = effect.yieldMultiplier ?? 1;
+      const valueRate = effect.valueMultiplier ?? 1;
+      expect(yieldRate).toBeGreaterThanOrEqual(0.9);
+      expect(yieldRate).toBeLessThanOrEqual(1.1);
+      expect(valueRate).toBeGreaterThanOrEqual(0.95);
+      expect(valueRate).toBeLessThanOrEqual(1.05);
+      expect([yieldRate, valueRate]).not.toEqual([1, 1]);
+    }
     expect(event.durationMonths).toBeGreaterThanOrEqual(3);
     expect(event.durationMonths).toBeLessThanOrEqual(6);
-    expect(state.economicState.activeModifiers).toMatchObject([
-      { sourceEventId: event.id, expiresAfter: { year: 1, month: 4 + event.durationMonths! - 1 } },
-    ]);
+    expect(state.economicState.activeModifiers).toMatchObject(
+      event.effects.map(({ target }) => ({
+        sourceEventId: event.id,
+        target,
+        expiresAfter: { year: 1, month: 4 + event.durationMonths! - 1 },
+      })),
+    );
     let affected = 0;
     for (const p of state.properties) {
       const region = state.map.stations.find((s) => s.id === p.stationId)!.regionId;
-      const matches = (effect.target.type === 'region' ? region : p.category) === effect.target.id;
-      if (matches) affected++;
+      const effect = event.effects.find(
+        ({ target }) => (target.type === 'region' ? region : p.category) === target.id,
+      );
+      if (effect) affected++;
       expect(calculatePropertyIncome(p, region, state.economicState)).toBe(
-        Math.round(p.price * p.baseYieldRate * (matches ? yieldRate : 1)),
+        Math.round(p.price * p.baseYieldRate * (effect?.yieldMultiplier ?? 1)),
       );
       expect(assessPropertyValue(p, region, state.economicState)).toBe(
-        Math.round(p.price * (matches ? valueRate : 1)),
+        Math.round(p.price * (effect?.valueMultiplier ?? 1)),
       );
     }
     expect(affected).toBeGreaterThan(0);
     expect(affected).toBeLessThan(state.properties.length);
+  });
+
+  it('小売の出店見送りは銀座の店に効き、売り場を貸すビルには効かない', () => {
+    const state = arrive(initial, 'event', 'tokyo-ev-shopfronts');
+    const shop = state.properties.find((p) => p.stationId === 'G09' && p.category === 'retail')!;
+    const building = state.properties.find(
+      (p) => p.stationId === 'G09' && p.category === 'realEstate',
+    )!;
+    expect(assessPropertyValue(shop, '中央区', state.economicState)).toBe(
+      Math.round(shop.price * 0.95),
+    );
+    expect(assessPropertyValue(building, '中央区', state.economicState)).toBe(building.price);
+  });
+
+  it('通い箱の不足は、工業と物流の収益をそれぞれ1回だけ減らす', () => {
+    const state = arrive(initial, 'event', 'tokyo-ev-crate-shortage');
+    for (const id of ['Y23-robot', 'Y24-logistics']) {
+      const property = state.properties.find((p) => p.id === id)!;
+      expect(calculatePropertyIncome(property, '江東区', state.economicState)).toBe(
+        Math.round(property.price * property.baseYieldRate * 0.9),
+      );
+    }
   });
 
   it('7月の台東区の朝市は12月決算まで効き、翌年1月に終了する', () => {

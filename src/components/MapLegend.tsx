@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ScenarioGeography } from '../game/schema';
-import { CATEGORY_ORDER, categoryStyle } from './art/categories';
+import { categoryStyle } from './art/categories';
 import { PIECE_STYLES } from './art/pieces';
 import { PlayerPieceIcon } from './art/PlayerPiece';
 import { STATION_TYPE_STYLES } from './constants';
@@ -27,6 +27,7 @@ const MARKS: { kind: MarkerKind; label: string; description: string }[] = [
 ];
 
 interface MapLegendProps {
+  categories: readonly string[];
   lines: RouteLine[];
   highlightLineId: string | null;
   onHighlightLine: (lineId: string | null) => void;
@@ -42,6 +43,7 @@ interface MapLegendProps {
  * 地理データの出典は凡例を閉じても常に開ける位置に置く。
  */
 export function MapLegend({
+  categories,
   lines,
   highlightLineId,
   onHighlightLine,
@@ -85,7 +87,7 @@ export function MapLegend({
           </div>
           {current === 'properties' ? (
             <ul className="map-legend-list" aria-label="物件と駒の凡例">
-              {CATEGORY_ORDER.map((category) => {
+              {categories.map((category) => {
                 const style = categoryStyle(category);
                 return (
                   <li

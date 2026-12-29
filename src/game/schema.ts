@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { GameMap, Property } from './types';
+import { PROPERTY_CATEGORIES, type GameMap, type Property } from './types';
 
 /**
  * ゲームデータの Zod スキーマ。
@@ -41,7 +41,7 @@ export const gameMapSchema = z.object({
   edges: z.array(routeEdgeSchema).min(1),
 });
 
-const propertyCategorySchema = z.enum(['food', 'tourism', 'industry', 'retail', 'tech']);
+const propertyCategorySchema = z.enum(PROPERTY_CATEGORIES);
 
 export const propertySchema = z.object({
   id: z.string().min(1),
