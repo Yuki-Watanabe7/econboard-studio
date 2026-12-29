@@ -50,6 +50,7 @@ export function createInitialState(
     cash: INITIAL_CASH,
     currentStationId: startStationId,
     ownedPropertyIds: [],
+    accruedIncomeTwelfths: 0,
     netWorth: INITIAL_CASH,
     status: { skipNextTurn: false, bankrupt: false },
     inventory: [],

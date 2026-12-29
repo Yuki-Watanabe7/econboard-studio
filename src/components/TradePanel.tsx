@@ -91,8 +91,8 @@ function PendingOffer({
             <div className="trade-good-name">
               {a.property.name}
               <span className="figure-note">
-                {a.station.name} ・ 評価額 {formatMoney(a.value)} ・ 年間収益{' '}
-                {formatMoney(a.income)}
+                {a.station.name} ・ 評価額 {formatMoney(a.value)} ・ 年末まで{' '}
+                {formatMoney(a.forecast)}
               </span>
               <ModifierTags appraisal={a} economicEvents={economicEvents} compact />
             </div>
@@ -244,7 +244,7 @@ function BuyoutForm({
         <span className="sheet-count">所持金 {formatMoney(player.cash)}</span>
       </h3>
       <p className="trade-intro">
-        他のプレイヤーの物件を、現金で譲ってもらう提案をします。相手はこの画面で受諾か拒否を選びます。
+        他のプレイヤーの物件を、現金で譲ってもらう提案をします。相手が受諾すると今月末の収益は買い手に入り、前月までの収益は売り手に残ります。
       </p>
       {others.length === 0 ? (
         <p className="muted">他のプレイヤーが物件を持つと、買い取りを提案できます。</p>
@@ -274,7 +274,7 @@ function BuyoutForm({
                         </span>
                         <span className="trade-target-figures">
                           {formatMoney(a.value)}
-                          <span className="figure-note">年{formatMoney(a.income)}</span>
+                          <span className="figure-note">年末まで {formatMoney(a.forecast)}</span>
                         </span>
                       </button>
                     </li>

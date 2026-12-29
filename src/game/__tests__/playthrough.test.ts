@@ -155,11 +155,12 @@ describe.each(scenarioIds)('短時間試遊プリセット(2人・1年): %s', (s
     expect(settlementLogs).toHaveLength(solvent.length);
     let totalIncome = 0;
     for (const player of solvent) {
-      const income = player.ownedPropertyIds.reduce((sum, id) => {
+      const december = player.ownedPropertyIds.reduce((sum, id) => {
         const property = beforeFinal.properties.find((p) => p.id === id)!;
         const regionId = findStation(beforeFinal, property.stationId)!.regionId;
         return sum + calculatePropertyIncome(property, regionId, beforeFinal.economicState);
       }, 0);
+      const income = Math.round((player.accruedIncomeTwelfths + december) / 12);
       totalIncome += income;
       expect(G.players.find((p) => p.id === player.id)?.cash).toBe(player.cash + income);
     }

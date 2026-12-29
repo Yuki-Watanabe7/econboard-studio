@@ -9,7 +9,7 @@ import {
   GROWTH_DRIFT,
   minPropertyPrice,
 } from '../rules/propertyValuation';
-import { settleYear } from '../rules/settlement';
+import { advanceMonth } from '../rules/settlement';
 import { getScenario } from '../scenarios';
 import { PROPERTY_CATEGORIES, type GameState, type Property, type RuleResult } from '../types';
 
@@ -177,9 +177,9 @@ describe('東京地下鉄パイロットの物件', () => {
     expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD);
     state = unwrap(buyProperty(state, '0', 'G11-department'));
 
-    state = settleYear(state);
-    expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD - 11000 + 1100);
-    expect(state.players[1].cash).toBe(INITIAL_CASH - 1300 + 195);
+    state = advanceMonth({ ...state, currentMonth: 12, gameLengthYears: 1 }, () => 0.5);
+    expect(state.players[0].cash).toBe(INITIAL_CASH + DESTINATION_REWARD - 11000 + 92);
+    expect(state.players[1].cash).toBe(INITIAL_CASH - 1300 + 16);
     expect(state.players[0].netWorth).toBe(state.players[0].cash + 11000);
 
     for (const random of [() => 0, () => 0.999999]) {

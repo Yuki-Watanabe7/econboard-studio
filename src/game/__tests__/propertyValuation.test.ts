@@ -166,7 +166,7 @@ describe('advanceMonth との統合', () => {
     expect(next.properties.find((p) => p.id === 'prop-central-bakery')?.price).toBe(newPrice);
     const p0 = next.players.find((p) => p.id === '0')!;
     // 総資産 = 初期現金 + 年次収益(改定前価格ベース) + 改定後の物件評価額
-    expect(p0.netWorth).toBe(INITIAL_CASH + 144 + newPrice);
+    expect(p0.netWorth).toBe(INITIAL_CASH + 12 + newPrice);
     expect(p0.netWorth).toBe(calculateNetWorth(next, p0));
   });
 

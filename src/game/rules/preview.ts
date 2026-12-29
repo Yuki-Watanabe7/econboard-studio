@@ -1,6 +1,6 @@
 import type { GameState, PlayerId, Property, Station, StationId, StationType } from '../types';
 import { calculateDestinationReward } from './destination';
-import { calculatePropertyIncome, getYieldMultiplier } from './economy';
+import { calculatePropertyIncome, forecastIncomeTwelfths, getYieldMultiplier } from './economy';
 import { findPlayer, findStation } from './helpers';
 
 /**
@@ -17,6 +17,7 @@ export interface PropertyPreview {
   effectiveYieldRate: number;
   /** 経済状態の倍率込みの年間収益 */
   income: number;
+  forecast: number;
   outlook: PurchaseOutlook;
   /** outlook が short のときの不足額。それ以外は 0 */
   shortfall: number;
@@ -66,6 +67,7 @@ export function buildArrivalPreview(
         property,
         effectiveYieldRate: property.baseYieldRate * multiplier,
         income,
+        forecast: Math.round(forecastIncomeTwelfths(state, property, station.regionId) / 12),
         outlook,
         shortfall: outlook === 'short' ? property.price - player.cash : 0,
       };

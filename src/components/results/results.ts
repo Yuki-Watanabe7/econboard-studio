@@ -1,4 +1,4 @@
-import { calculatePropertyIncome } from '../../game/rules/economy';
+import { appraiseProperty } from '../../game/rules/holdings';
 import type {
   CashEvent,
   EconomicEffect,
@@ -245,6 +245,7 @@ export function buildResultRows(
   after: GameState,
   logs: GameLogEntry[],
   context: ResultContext,
+  changes: BalanceChange[],
 ): ResultRow[] {
   const rows: ResultRow[] = [];
   /** 次の行にまとめる支払い(ショップの購入) */
@@ -421,14 +422,14 @@ export function buildResultRows(
         break;
       }
       case 'propertyBought': {
-        const property = after.properties.find((p) => p.id === detail.propertyId);
-        const station = property && after.map.stations.find((s) => s.id === property.stationId);
+        const appraisal = appraiseProperty(after, detail.propertyId);
+        const property = appraisal?.property;
         const owned = after.players.find((p) => p.id === detail.playerId)?.ownedPropertyIds.length;
         const notes: string[] = [];
-        if (property && station) {
-          const income = calculatePropertyIncome(property, station.regionId, after.economicState);
+        if (appraisal) {
+          const { station, property } = appraisal;
           notes.push(
-            `${station.name}・${categoryStyle(property.category).label} / 年間収益の見込み ${formatMoney(income)}`,
+            `${station.name}・${categoryStyle(property.category).label} / 年末までの見込み ${formatMoney(appraisal.forecast)}`,
           );
         }
         if (owned !== undefined) notes.push(`保有物件 ${owned}件`);
@@ -516,7 +517,7 @@ export function buildResultRows(
         const amount: ResultAmount = {
           playerId: detail.playerId,
           amount: detail.amount,
-          label: '収益',
+          label: '入金',
         };
         if (last?.kind === 'propertyIncome') {
           last.amounts.push(amount);
@@ -525,8 +526,8 @@ export function buildResultRows(
             baseRow(log, detail.kind, {
               tone: 'settlement',
               art: { type: 'icon', icon: 'coin' },
-              kicker: `${detail.year}年目の年次決算`,
-              title: '保有物件の年間収益を受け取った',
+              kicker: detail.early ? '終了時決算' : `${detail.year}年目の年次決算`,
+              title: '月末ごとに確定した物件収益を現金化',
               amounts: [amount],
             }),
           );
@@ -574,7 +575,11 @@ export function buildResultRows(
   for (const row of rows) {
     if (row.kind === 'propertyIncome') {
       const paid = row.amounts.filter((a) => a.amount !== 0);
-      if (paid.length === 0) row.notes.unshift('収益のある物件を持つプレイヤーはいなかった');
+      if (paid.length === 0) row.title = '物件収益の入金なし';
+      const worthChanges = changes
+        .filter((change) => row.amounts.some((a) => a.playerId === change.playerId))
+        .map((change) => `${name(change.playerId)} ${formatSignedMoney(change.netWorth)}`);
+      if (worthChanges.length) row.notes.unshift(`総資産の変化 ${worthChanges.join(' / ')}`);
       row.amounts = paid;
     }
   }

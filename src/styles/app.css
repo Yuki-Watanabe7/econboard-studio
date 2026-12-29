@@ -2360,7 +2360,9 @@ input {
 
 .property-levels {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.75rem;
 }
 
 .level {
@@ -2799,6 +2801,10 @@ input {
   background: var(--gold);
 }
 
+.standing-bar-income {
+  background: var(--positive);
+}
+
 .standing-bar-property {
   background: #7fb0ff;
 }
@@ -2841,7 +2847,7 @@ input {
 
 .holdings-totals {
   display: grid;
-  grid-template-columns: 0.6fr 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin: 0 0 10px;
   padding: 7px 10px;

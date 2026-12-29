@@ -101,7 +101,7 @@ function Row({ row, names }: { row: ResultRow; names: Map<string, string> }) {
                     総資産 {formatSignedMoney(h.netWorthChange)}
                   </strong>
                 ) : (
-                  <span className="result-chip-label">次の決算の収益に効く</span>
+                  <span className="result-chip-label">今月末の収益に反映</span>
                 )}
               </PlayerChip>
             ))}

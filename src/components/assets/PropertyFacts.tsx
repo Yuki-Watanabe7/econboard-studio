@@ -68,7 +68,7 @@ export function ModifierTags({
 }
 
 /**
- * 物件の金額の表。価格・年間収益(今の収益率)と、経済イベントで価格と異なるときだけ評価額を並べる。
+ * 物件の金額の表。価格・年換算収益(今の収益率)と、経済イベントで価格と異なるときだけ評価額を並べる。
  * 収益が経済イベントで動いているときは、イベントがない場合の額を添える。
  */
 export function PropertyFigures({ appraisal }: { appraisal: PropertyAppraisal }) {
@@ -83,18 +83,25 @@ export function PropertyFigures({ appraisal }: { appraisal: PropertyAppraisal })
         </dd>
       </div>
       <div>
-        <dt>年間収益</dt>
+        <dt>年換算収益</dt>
         <dd>
           {formatMoney(appraisal.income)}
           <span className="figure-note">
             {incomeMoved ? (
-              <span title="経済イベントがない場合の年間収益(価格 × 基準収益率)">
+              <span title="経済イベントがない場合の年換算収益(価格 × 基準収益率)">
                 平常時 {formatMoney(appraisal.baseIncome)}
               </span>
             ) : (
               <>収益率 {formatYield(appraisal.effectiveYieldRate)}</>
             )}
           </span>
+        </dd>
+      </div>
+      <div>
+        <dt>年末までの見込み</dt>
+        <dd>
+          {formatMoney(appraisal.forecast)}
+          <span className="figure-note">今月末から保有</span>
         </dd>
       </div>
       {valueMoved && (
@@ -134,17 +141,24 @@ export function MoneyGlossary() {
       <dl>
         <div>
           <dt>価格</dt>
-          <dd>買うときに払う額。毎年の価格改定で上下します(▲▼は開始時の価格との差)。</dd>
+          <dd>
+            買うときに払う額。翌年の価格は成長率に振れ幅内の乱数を足した割合で変わります。▲▼は開始時からの差です。
+          </dd>
         </div>
         <div>
           <dt>評価額</dt>
           <dd>総資産に入る額。ふだんは価格と同じで、経済イベントの間だけ倍率がかかります。</dd>
         </div>
         <div>
-          <dt>年間収益</dt>
+          <dt>年換算収益</dt>
           <dd>
-            年次決算で受け取る額の見込み。価格×収益率で、経済イベントの間は倍率がかかります(決算時の状況で決まります)。
+            価格×年収益率。その月の収益は、月末に持っている人の総資産に年換算額の1/12ずつ加わります。
+            年末までの見込みは、今のイベントの期限を考慮した予想です。
           </dd>
+        </div>
+        <div>
+          <dt>未入金収益</dt>
+          <dd>12月末に現金になります。取引後も過去の分は元の持ち主に残り、破産すると失います。</dd>
         </div>
       </dl>
     </details>

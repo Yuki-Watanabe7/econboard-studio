@@ -61,7 +61,7 @@ function ok(result: RuleResult): GameState {
 
 /** 1回の操作の前後から、結果の行を組み立てる(画面と同じ手順) */
 function rowsOf(before: GameState, after: GameState, ctx: ResultContext = context): ResultRow[] {
-  return buildResultRows(after, newLogs(before, after), ctx);
+  return buildResultRows(after, newLogs(before, after), ctx, diffBalances(before, after));
 }
 
 function cashEvent(id: string) {
@@ -235,9 +235,15 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows[0].amounts.map((a) => a.playerId)).toEqual(['0']);
     expect(rows[0].tags.map((t) => t.text)[0]).toMatch(/^物件価格 上昇\d+件$/);
 
-    const lastYear = advanceMonth({ ...start, gameLengthYears: 1 }, () => 0.5);
-    const final = rowsOf(start, lastYear);
+    // 11月末までの8ヶ月分は総資産に入っている。決算で増える総資産は12月の45Gだけ。
+    let before = { ...start, currentMonth: 4, gameLengthYears: 1 };
+    for (let month = 4; month < 12; month++) before = advanceMonth(before, () => 0.5);
+    const lastYear = advanceMonth(before, () => 0.5);
+    const final = rowsOf(before, lastYear);
     expect(final.map((r) => r.kind)).toEqual(['propertyIncome', 'gameOver']);
+    expect(final[0].amounts).toEqual([{ playerId: '0', label: '入金', amount: 405 }]);
+    expect(final[0].notes.join(' ')).toContain('総資産の変化');
+    expect(final[0].notes.join(' ')).toContain('プレイヤー1 +45G');
     expect(final[1].title).toBe('優勝 プレイヤー1');
   });
 
