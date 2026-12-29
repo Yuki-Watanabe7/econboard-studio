@@ -14,6 +14,7 @@ import {
 } from 'react';
 import type { ScenarioGeography } from '../game/schema';
 import type { GameMap, Player, PlayerId, Property, Station, StationId } from '../game/types';
+import { CATEGORY_ORDER } from './art/categories';
 import { playerColor } from './constants';
 import { Icon } from './Icon';
 import { placeLabels, type Box, type LabelRequest } from './map/labels';
@@ -182,6 +183,12 @@ export function MapStage({
   // 駅ごとの物件の業種(絵柄)と所有者・所有状況の説明。物件の順は駅データの propertyIds に合わせる
   const playerNamesFallback = useMemo(() => new Map(players.map((p) => [p.id, p.name])), [players]);
   const names = playerNames ?? playerNamesFallback;
+  const categories = useMemo(() => {
+    if (!properties) return CATEGORY_ORDER;
+    const present = new Set(properties.map((p) => p.category));
+    return CATEGORY_ORDER.filter((category) => present.has(category));
+  }, [properties]);
+
   const stationArt = useMemo(() => {
     const result = new Map<
       StationId,
@@ -1005,6 +1012,7 @@ export function MapStage({
 
       <div className="map-overlay map-legend-anchor">
         <MapLegend
+          categories={categories}
           lines={model.lines}
           highlightLineId={highlightLineId}
           onHighlightLine={setHighlightLineId}

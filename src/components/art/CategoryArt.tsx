@@ -50,6 +50,31 @@ const GLYPHS: Record<PropertyCategory | 'building', ReactNode> = {
       <circle cx="12" cy="7.2" r="1.1" fill="currentColor" stroke="none" />
     </>
   ),
+  finance: (
+    <>
+      <path d="M2 8 12 3l10 5H2ZM5 11v7m5-7v7m4-7v7m5-7v7M2 21h20" />
+    </>
+  ),
+  realEstate: (
+    <>
+      <path d="m2 11 10-9 10 9M5 9v12h14V9" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M12 14v3" />
+    </>
+  ),
+  logistics: (
+    <>
+      <path d="M4 18H2V5h13v13H9m6-9h4l3 5v4h-1m-5 0h-1m1-4h6" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="18.5" cy="18" r="2.5" />
+    </>
+  ),
+  education: (
+    <>
+      <path d="M12 7Q7 4 2 5v14q5-1 10 2 5-3 10-2V5q-5-1-10 2v14" />
+      <path d="m5 10 4 1m6 0 4-1" />
+    </>
+  ),
   building: (
     <>
       <path d="M4 21V7l7-3v17M11 21V9l9 3v9M2.5 21h19" />

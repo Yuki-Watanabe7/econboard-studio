@@ -162,7 +162,17 @@ describe('物件の業種の絵柄', () => {
       { category: 'tech', count: 2 },
       { category: 'mystery', count: 1 },
     ]);
-    expect(CATEGORY_ORDER).toEqual(['food', 'tourism', 'industry', 'retail', 'tech']);
+    expect(CATEGORY_ORDER).toEqual([
+      'food',
+      'tourism',
+      'industry',
+      'retail',
+      'tech',
+      'finance',
+      'realEstate',
+      'logistics',
+      'education',
+    ]);
   });
 });
 

@@ -18,6 +18,10 @@ export const CATEGORY_STYLES: Record<PropertyCategory, CategoryStyle> = {
   industry: { label: '工業', motif: 'のこぎり屋根の工場', color: '#6f7f99' },
   retail: { label: '小売', motif: '日よけのある商店', color: '#d4588a' },
   tech: { label: 'テック', motif: '電波の出るオフィスビル', color: '#5b6ef0' },
+  finance: { label: '金融', motif: '列柱のある銀行', color: '#187553' },
+  realEstate: { label: '不動産', motif: '屋根と鍵穴', color: '#a44d35' },
+  logistics: { label: '物流', motif: '配送トラック', color: '#196f96' },
+  education: { label: '教育', motif: '開いた本', color: '#8445a0' },
 };
 
 /** 盤面・一覧に並べる順 */

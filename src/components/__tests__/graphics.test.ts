@@ -99,13 +99,18 @@ describe('盤面の駒', () => {
 describe('盤面の物件駅・駅種別の絵柄', () => {
   it('物件駅は主な業種の絵柄を描き、物件1件につき所有状況の玉を所有者の色で付ける', () => {
     let G = createInitialState(2, { scenarioId: 'tokyo-subway' });
-    // 大手町: 弁当店(飲食)・ビジネスホテル(観光)・データセンター(テック)。価格の合計が最大のテックを描く
+    // 大手町: 弁当店(飲食)・ビジネスホテル(観光)・データセンター(テック)・信託銀行(金融)。価格の合計が最大のテックを描く
     const properties = G.properties.filter((p) => p.stationId === 'M18');
-    expect(properties.map((p) => p.category).sort()).toEqual(['food', 'tech', 'tourism']);
+    expect(properties.map((p) => p.category).sort()).toEqual([
+      'finance',
+      'food',
+      'tech',
+      'tourism',
+    ]);
     G = giveProperty(G, '1', properties[0].id);
     const station = stationMarkup(renderBoard(G), 'M18');
     expect(station).toContain('category-glyph--tech');
-    expect(count(station, /class="station-pip[ "]/g)).toBe(3);
+    expect(count(station, /class="station-pip[ "]/g)).toBe(4);
     expect(count(station, /station-pip--owned/g)).toBe(1);
     expect(station).toContain(`fill:${pieceStyle('1').color}`);
   });
@@ -143,7 +148,8 @@ describe('パネルの物件・アイテムの絵柄', () => {
     expect(html).toContain('aria-label="テック(電波の出るオフィスビル)"');
     expect(html).toContain('aria-label="飲食(湯気の立つどんぶり)"');
     expect(html).toContain('aria-label="観光(観覧車)"');
-    expect(count(html, /class="category-badge"/g)).toBe(3);
+    expect(html).toContain('aria-label="金融(列柱のある銀行)"');
+    expect(count(html, /class="category-badge"/g)).toBe(4);
     expect(html).toMatch(
       /class="player-tag"[^>]*><svg class="piece-icon[^"]*"[^>]*>.*?piece--commuter/,
     );

@@ -11,7 +11,7 @@ import {
 } from '../rules/propertyValuation';
 import { settleYear } from '../rules/settlement';
 import { getScenario } from '../scenarios';
-import type { GameState, Property, RuleResult } from '../types';
+import { PROPERTY_CATEGORIES, type GameState, type Property, type RuleResult } from '../types';
 
 const scenario = getScenario('tokyo-subway');
 const { map, properties } = scenario;
@@ -42,15 +42,16 @@ function unwrap(result: RuleResult): GameState {
 }
 
 describe('東京地下鉄パイロットの物件', () => {
-  it('物件候補のマスだけに1〜3件を置き、駅の物件一覧と所属駅が一致する', () => {
+  it('物件候補のマスだけに3〜4件を置き、駅の物件一覧と所属駅が一致する', () => {
     const candidates = new Set(propertyCandidateIds);
+    expect(properties).toHaveLength(230);
     expect(new Set(properties.map((p) => p.stationId))).toEqual(candidates);
     for (const station of map.stations) {
       const own = properties.filter((p) => p.stationId === station.id).map((p) => p.id);
       expect(station.propertyIds).toEqual(own);
       if (candidates.has(station.id)) {
-        expect(own.length).toBeGreaterThanOrEqual(1);
-        expect(own.length).toBeLessThanOrEqual(3);
+        expect(own.length).toBeGreaterThanOrEqual(3);
+        expect(own.length).toBeLessThanOrEqual(4);
       } else {
         expect(own).toEqual([]);
       }
@@ -67,7 +68,28 @@ describe('東京地下鉄パイロットの物件', () => {
       .map((s) => s.id);
     expect(memberOnly).toContain('M19');
     expect(properties.filter((p) => memberOnly.includes(p.stationId))).toEqual([]);
-    expect(stationById.get('C12')!.propertyIds).toEqual(['C12-teishoku', 'C12-sports']);
+    expect(stationById.get('C12')!.propertyIds).toEqual([
+      'C12-teishoku',
+      'C12-sports',
+      'C12-academy',
+    ]);
+  });
+
+  it('全物件駅で小口とそれより高い物件を選べ、業種・収益率・リスク・成長性も比較できる', () => {
+    for (const id of propertyCandidateIds) {
+      const choices = properties.filter((p) => p.stationId === id);
+      expect(
+        choices.some((p) => tierOf(p) === '小口'),
+        id,
+      ).toBe(true);
+      expect(
+        choices.some((p) => tierOf(p) !== '小口'),
+        id,
+      ).toBe(true);
+      for (const field of ['category', 'baseYieldRate', 'riskLevel', 'growthPotential'] as const) {
+        expect(new Set(choices.map((p) => p[field])).size, id + ' ' + field).toBeGreaterThan(1);
+      }
+    }
   });
 
   it('初期所有者はなく、価格・収益率・リスク・成長性が設計の範囲にある', () => {
@@ -80,13 +102,12 @@ describe('東京地下鉄パイロットの物件', () => {
       expect(p.price).toBeLessThanOrEqual(INITIAL_CASH + 3 * DESTINATION_REWARD);
       expect(p.baseYieldRate).toBeGreaterThanOrEqual(0.08);
       expect(p.baseYieldRate).toBeLessThanOrEqual(0.18);
-      expect(expectedReturn(p)).toBeGreaterThanOrEqual(0.12);
+      // 値動きの大きな物件には、振れ幅を引き受けるだけの成長か収益を持たせる。
+      expect(expectedReturn(p), p.id).toBeGreaterThanOrEqual(p.riskLevel === 3 ? 0.15 : 0.12);
       expect(expectedReturn(p)).toBeLessThanOrEqual(0.16);
       expect(p.description.length).toBeGreaterThan(0);
     }
-    expect(new Set(properties.map((p) => p.category))).toEqual(
-      new Set(['food', 'tourism', 'industry', 'retail', 'tech']),
-    );
+    expect(new Set(properties.map((p) => p.category))).toEqual(new Set(PROPERTY_CATEGORIES));
     expect(new Set(properties.map((p) => p.riskLevel))).toEqual(new Set([1, 2, 3]));
     expect(new Set(properties.map((p) => p.growthPotential))).toEqual(new Set([1, 2, 3]));
   });
@@ -95,25 +116,37 @@ describe('東京地下鉄パイロットの物件', () => {
     const tiers = ['小口', '中口', '大口', '旗艦'].map((tier) =>
       properties.filter((p) => tierOf(p) === tier),
     );
-    for (const group of tiers) expect(group.length).toBeGreaterThan(0);
-    // 高い物件ほど収益率は低い。旗艦は一度に大きな資金を投じられることが利点。
+    expect(tiers.map((group) => group.length)).toEqual([74, 97, 41, 18]);
+    // 価格帯が上がるにつれ平均収益率は下がる。
     const yields = tiers.map((group) => mean(group.map((p) => p.baseYieldRate)));
     for (let i = 1; i < yields.length; i++) expect(yields[i]).toBeLessThan(yields[i - 1]);
+  });
 
+  it('文京の教育、都心の金融・不動産、湾岸の物流に複数の投資先がある', () => {
+    const count = (category: Property['category'], wards: Set<string>) =>
+      properties.filter((p) => p.category === category && wards.has(wardOf(p))).length;
+    expect(count('finance', CENTRAL_WARDS)).toBeGreaterThanOrEqual(6);
+    expect(count('education', new Set(['文京区']))).toBeGreaterThanOrEqual(4);
+    expect(count('logistics', new Set(['江東区', '江戸川区']))).toBeGreaterThanOrEqual(6);
+    expect(count('realEstate', CENTRAL_WARDS)).toBeGreaterThanOrEqual(5);
+  });
+
+  it('全区に小口があり、都心3区の外でも大口と旗艦を選べる', () => {
+    const small = properties.filter((p) => tierOf(p) === '小口');
+    const outside = properties.filter((p) => !CENTRAL_WARDS.has(wardOf(p)));
     const propertyWards = new Set(properties.map(wardOf));
     expect(propertyWards).toEqual(new Set(map.regions.map((r) => r.id)));
     expect(propertyWards.size).toBe(21);
     // どの区にも小口の物件があり、目的地報酬1回分で買える。
-    expect(Math.max(...tiers[0].map((p) => p.price))).toBeLessThanOrEqual(DESTINATION_REWARD);
+    expect(Math.max(...small.map((p) => p.price))).toBeLessThanOrEqual(DESTINATION_REWARD);
     for (const ward of propertyWards) {
       expect(
-        tiers[0].some((p) => wardOf(p) === ward),
+        small.some((p) => wardOf(p) === ward),
         ward,
       ).toBe(true);
     }
-    const flagshipWards = new Set(tiers[3].map(wardOf));
-    expect([...flagshipWards].some((w) => !CENTRAL_WARDS.has(w))).toBe(true);
-    expect(tiers[2].filter((p) => !CENTRAL_WARDS.has(wardOf(p))).length).toBeGreaterThan(5);
+    expect(outside.filter((p) => tierOf(p) === '旗艦')).toHaveLength(7);
+    expect(outside.filter((p) => tierOf(p) === '大口')).toHaveLength(28);
   });
 
   it('都心3区は高額・低利回り、ほかの区は手頃・高利回りに寄り、区ごとに複数の業種がある', () => {
@@ -125,8 +158,7 @@ describe('東京地下鉄パイロットの物件', () => {
     );
     for (const ward of new Set(properties.map(wardOf))) {
       const own = properties.filter((p) => wardOf(p) === ward);
-      if (own.length >= 2)
-        expect(new Set(own.map((p) => p.category)).size, ward).toBeGreaterThan(1);
+      expect(new Set(own.map((p) => p.category)).size, ward).toBeGreaterThanOrEqual(3);
     }
   });
 

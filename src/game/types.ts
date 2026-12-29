@@ -17,8 +17,19 @@ export type EconomicEventId = string;
 export type CashEventId = string;
 export type ItemId = string;
 
-/** 物件カテゴリ。将来はデータ側で自由に追加できるよう string union に留める */
-export type PropertyCategory = 'food' | 'tourism' | 'industry' | 'retail' | 'tech';
+// 物件と経済イベントの対象で共通。実行時の検証にも同じ一覧を使う。
+export const PROPERTY_CATEGORIES = [
+  'food',
+  'tourism',
+  'industry',
+  'retail',
+  'tech',
+  'finance',
+  'realEstate',
+  'logistics',
+  'education',
+] as const;
+export type PropertyCategory = (typeof PROPERTY_CATEGORIES)[number];
 
 /**
  * 駅マス種別。到着時の効果を決める。

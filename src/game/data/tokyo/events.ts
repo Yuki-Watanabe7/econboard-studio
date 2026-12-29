@@ -45,8 +45,11 @@ export const economicEvents: EconomicEvent[] = [
     id: 'tokyo-ev-crate-shortage',
     name: '通い箱の返却遅れ',
     description:
-      '【架空ニュース】町工場と湾岸の倉庫を行き来する通い箱が足りず、代わりの箱代がかさむ。工業物件の収益が4か月間0.9倍になる。',
-    effects: [{ target: { type: 'category', id: 'industry' }, yieldMultiplier: 0.9 }],
+      '【架空ニュース】町工場と湾岸の倉庫を行き来する通い箱が足りず、代わりの箱代がかさむ。工業・物流物件の収益が4か月間0.9倍になる。',
+    effects: [
+      { target: { type: 'category', id: 'industry' }, yieldMultiplier: 0.9 },
+      { target: { type: 'category', id: 'logistics' }, yieldMultiplier: 0.9 },
+    ],
     durationMonths: 4,
   },
   {
@@ -61,7 +64,7 @@ export const economicEvents: EconomicEvent[] = [
     id: 'tokyo-ev-shopfronts',
     name: '駅前の出店見送り',
     description:
-      '【架空ニュース】沿線の買い物客が財布のひもを締め、駅前の売り場に借り手がつきにくい。小売物件の評価額が3か月間0.95倍になる。',
+      '【架空ニュース】沿線の買い物客が財布のひもを締め、専門店が新しい売り場の開設を見送った。小売物件の評価額が3か月間0.95倍になる。',
     effects: [{ target: { type: 'category', id: 'retail' }, valueMultiplier: 0.95 }],
     durationMonths: 3,
   },

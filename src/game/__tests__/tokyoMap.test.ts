@@ -56,7 +56,7 @@ describe('東京地下鉄パイロット', () => {
     expect(map.stations).toHaveLength(197);
     expect(map.edges).toHaveLength(253);
     expect(geography.transfers).toHaveLength(46);
-    expect(new Set(propertyCandidateIds).size).toBe(47);
+    expect(new Set(propertyCandidateIds).size).toBe(68);
     expect(propertyCandidateIds.every((id) => byId.get(id)?.stationType === 'normal')).toBe(true);
     expect(new Set(propertyCandidateIds.map((id) => byId.get(id)!.regionId)).size).toBe(21);
   });
@@ -133,7 +133,15 @@ describe('東京地下鉄パイロット', () => {
         }
       }
     }
-    expect(Object.values(chances).every((count) => count > 0)).toBe(true);
+    // 全197マス × 通常出目6通り。旧配置の物件候補は901通り。
+    expect(chances).toEqual({
+      物件候補: 1000,
+      normal: 1004,
+      event: 822,
+      cashEvent: 747,
+      item: 817,
+      shop: 662,
+    });
     const lottery = new Set(
       map.stations
         .slice(1)

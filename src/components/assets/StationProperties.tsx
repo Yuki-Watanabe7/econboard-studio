@@ -1,6 +1,7 @@
 import { appraiseStationProperties } from '../../game/rules/holdings';
 import type { GameState, PlayerId, StationId } from '../../game/types';
 import { CategoryIcon } from '../art/CategoryArt';
+import { categoryStyle } from '../art/categories';
 import { PlayerTag } from '../art/PlayerPiece';
 import { formatMoney } from '../constants';
 import { summarizeOwnership } from '../map/markers';
@@ -40,6 +41,7 @@ export function StationProperties({ G, stationId, onShowHoldings }: StationPrope
               <OwnerPip ownerId={ownerId} />
               <CategoryIcon
                 category={a.property.category}
+                label={categoryStyle(a.property.category).label}
                 size={15}
                 className="station-props-icon"
               />
