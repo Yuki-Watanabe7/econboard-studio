@@ -152,7 +152,8 @@ export function GameBoard({
   const feed = useResultFeed(shown, resultContext, feedTiming(motionLevel));
   const latestPanel = feed.panels[feed.panels.length - 1];
   /** 次の目的地の行を見せるまでは、到着した駅を目的地として見せる */
-  const shownDestinationId = heldDestination(feed.panels) ?? shown.currentDestinationStationId;
+  const previousDestinationId = heldDestination(feed.panels);
+  const shownDestinationId = previousDestinationId ?? shown.currentDestinationStationId;
   const logLimit = revealedLogLimit(feed.panels);
   const shownLogs = useMemo(
     () => (logLimit === null ? shown.logs : shown.logs.filter((log) => log.id <= logLimit)),
@@ -330,6 +331,9 @@ export function GameBoard({
         turnNumber={shown.turnNumber}
         gameOver={shown.gameOver}
         destinationName={destinationStation?.name ?? ''}
+        destinationReward={
+          previousDestinationId || shown.gameOver ? null : shown.currentDestinationReward
+        }
         destinationJustChanged={highlights.some((h) => h.tone === 'next')}
         latestLog={shownLogs[shownLogs.length - 1]}
         onFocusDestination={() =>
@@ -510,6 +514,7 @@ export function GameBoard({
       <footer className="game-hud">
         <PlayerSummary
           G={shown}
+          destinationId={shownDestinationId}
           currentPlayerId={currentPlayerId}
           changes={latestPanel?.changes}
           changeKey={latestPanel?.key}

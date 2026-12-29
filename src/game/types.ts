@@ -262,6 +262,7 @@ export interface CashEvent {
 
 /** 1回のプレイで一緒に使う初期データ。地理資料は移動グラフから独立している。 */
 export interface GameScenario {
+  destinationReward: { base: number; perStep: number; maxSteps: number };
   id: string;
   name: string;
   map: GameMap;
@@ -293,7 +294,7 @@ export type GameLogDetail =
   /** 目的地に到着して報酬を得た */
   | { kind: 'destinationReached'; playerId: PlayerId; stationId: StationId; reward: number }
   /** 目的地が替わった(到着後の次の目的地の抽選) */
-  | { kind: 'destinationChanged'; fromStationId: StationId; toStationId: StationId }
+  | { kind: 'destinationChanged'; fromStationId: StationId; toStationId: StationId; reward: number }
   /**
    * 経済イベントが発生した。impacts は対象の物件を持っていたプレイヤーごとの件数と、
    * 評価額の倍率による総資産の変化(収益率の倍率は月末の計上時に反映)
@@ -399,6 +400,8 @@ export interface GameState {
    * 直前と異なる駅から次の目的地が抽選される(rules/destination.ts)
    */
   currentDestinationStationId: StationId;
+  /** 抽選時に確定した全員共通の先着報酬 */
+  currentDestinationReward: number;
   /** 直近のサイコロの出目の合計(手番開始時は null) */
   lastDiceRoll: number | null;
   /**

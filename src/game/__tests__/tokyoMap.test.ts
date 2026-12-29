@@ -4,7 +4,7 @@ import { propertyCandidateIds } from '../data/tokyo/scenario';
 import { EconBoardGame } from '../game';
 import { getScenario } from '../scenarios';
 import { getReachableStations } from '../rules/movement';
-import { selectDestinationStation } from '../rules/destination';
+import { determineDestinationReward, selectDestinationStation } from '../rules/destination';
 import type { GameState } from '../types';
 
 const scenario = getScenario('tokyo-subway');
@@ -189,7 +189,12 @@ describe('東京地下鉄パイロット', () => {
           seed: 'tokyo-28',
           setup: (ctx) => {
             const state = EconBoardGame.setup!(ctx, { scenarioId: scenario.id });
-            return target ? { ...state, currentDestinationStationId: target } : state;
+            if (!target) return state;
+            return {
+              ...state,
+              currentDestinationStationId: target,
+              currentDestinationReward: determineDestinationReward(scenario, state.players, target),
+            };
           },
         },
         numPlayers: 2,
@@ -205,13 +210,14 @@ describe('東京地下鉄パイロット', () => {
     expect(target).toBeDefined();
     const client = game(target);
     client.moves.rollAndMove();
+    const reward = client.getState()!.G.currentDestinationReward;
     client.moves.moveTo(target);
     const after = client.getState()!.G;
     expect(after.players[0].currentStationId).toBe(target);
     expect(after.turnStage).toBe('arrived');
     expect(after.currentDestinationStationId).not.toBe(target);
-    expect(
-      after.logs.filter((l) => l.type === 'destination' && l.message.includes('報酬')),
-    ).toHaveLength(1);
+    const arrivals = after.logs.filter((log) => log.detail?.kind === 'destinationReached');
+    expect(arrivals).toHaveLength(1);
+    expect(arrivals[0].detail).toMatchObject({ stationId: target, playerId: '0', reward });
   });
 });

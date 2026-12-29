@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { giveProperty, lineMap } from '../../game/__tests__/testUtils';
 import { createInitialState } from '../../game/initialState';
-import { DESTINATION_REWARD } from '../../game/rules/destination';
 import { applyDiceRoll } from '../../game/rules/movement';
 import { finalizeGame } from '../../game/rules/settlement';
 import { getPropertyActions, getTurnActions } from '../../game/rules/turnActions';
@@ -44,6 +43,8 @@ describe('ゲーム画面のレイアウト', () => {
       const destination = G.map.stations.find((s) => s.id === G.currentDestinationStationId)!;
       expect(html).toContain('<strong>1</strong>年目 <strong>4</strong>月');
       expect(html).toContain(destination.name);
+      expect(html).toContain(`先着 +${G.currentDestinationReward.toLocaleString()}G`);
+      expect(html.match(/class="player-distance"/g)).toHaveLength(G.players.length);
       expect(html).toContain('プレイヤー1 の手番');
       for (const player of G.players) expect(html).toContain(player.name);
       expect(html.match(/class="player-card[ "]/g)).toHaveLength(3);
@@ -195,8 +196,9 @@ describe('移動先の選択と到着プレビュー', () => {
       }),
     );
     expect(html).toContain(`aria-label="${target.name} に着いたら"`);
+    expect(html).toContain('この出目で到着可');
     expect(html).toContain('物件のある駅');
-    expect(html).toContain(`目的地(到着で +${DESTINATION_REWARD.toLocaleString()}G)`);
+    expect(html).toContain(`目的地(到着で +${G.currentDestinationReward.toLocaleString()}G)`);
     expect(html).toContain(first.name);
     expect(html).toContain(second.name);
     expect(html).toContain(`${second.price.toLocaleString()}G`);
@@ -224,7 +226,8 @@ describe('移動先の選択と到着プレビュー', () => {
       }),
     );
     expect(html).toContain('この駅に物件はありません');
-    expect(html).toContain('目的地ではない');
+    expect(html).toContain('目的地まで最短');
+    expect(html).toContain('この出目では目的地に止まれません');
   });
 
   it('手番の操作部は選んだ候補の名前で移動を確定するボタンを出す', () => {

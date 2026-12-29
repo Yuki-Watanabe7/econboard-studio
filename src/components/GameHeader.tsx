@@ -1,6 +1,6 @@
 import type { GameLogEntry } from '../game/types';
 import { BrandMark } from './Brand';
-import { LOG_ICONS } from './constants';
+import { LOG_ICONS, formatMoney } from './constants';
 import { Icon } from './Icon';
 import type { MotionLevel } from './turn/motion';
 import { MotionSetting } from './turn/MotionSetting';
@@ -14,6 +14,7 @@ interface GameHeaderProps {
   turnNumber: number;
   gameOver: boolean;
   destinationName: string;
+  destinationReward: number | null;
   /** 次の目的地が決まったのを結果の帯で見せている間は true(目的地の札を光らせる) */
   destinationJustChanged?: boolean;
   latestLog?: GameLogEntry;
@@ -38,6 +39,7 @@ export function GameHeader({
   turnNumber,
   gameOver,
   destinationName,
+  destinationReward,
   destinationJustChanged = false,
   latestLog,
   onFocusDestination,
@@ -74,13 +76,16 @@ export function GameHeader({
         type="button"
         className={`destination-chip${destinationJustChanged ? ' destination-chip--new' : ''}`}
         onClick={onFocusDestination}
-        title="地図で目的地を表示"
+        title="地図で目的地を表示。抽選時に最も近い駒からの最短歩数で先着報酬が決まります"
       >
         <Icon name="flag" />
         <span className="destination-chip-label">
           {destinationJustChanged ? '次の目的地' : '目的地'}
         </span>
         <strong key={destinationName}>{destinationName}</strong>
+        {destinationReward !== null && (
+          <span className="destination-reward">先着 +{formatMoney(destinationReward)}</span>
+        )}
       </button>
 
       <button type="button" className="news-ticker" onClick={onOpenLog} title="ログを開く">

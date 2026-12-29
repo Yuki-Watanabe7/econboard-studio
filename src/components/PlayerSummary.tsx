@@ -1,8 +1,9 @@
-import type { CSSProperties } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import { MAX_INVENTORY_SIZE } from '../game/rules/items';
 import { buildFinalRanking } from '../game/rules/settlement';
 import { sampleItems } from '../game/sampleData';
-import type { GameState, Player } from '../game/types';
+import { distancesToDestination } from '../game/rules/movement';
+import type { GameState, Player, StationId } from '../game/types';
 import { CategoryIcon } from './art/CategoryArt';
 import { categoryStyle, countByCategory } from './art/categories';
 import { ItemIcon } from './art/ItemArt';
@@ -17,6 +18,7 @@ import { BalanceDelta } from './results/ResultFeed';
 interface PlayerSummaryProps {
   G: GameState;
   currentPlayerId: string;
+  destinationId?: StationId;
   /** 直前の操作での現金・総資産の変化(結果の帯を見せている間だけ渡す) */
   changes?: BalanceChange[];
   /** 変化の見分け(新しい操作の結果のたびに変わり、変化の札を出し直す) */
@@ -89,16 +91,22 @@ function Collection({ G, player }: { G: GameState; player: Player }) {
 export function PlayerSummary({
   G,
   currentPlayerId,
+  destinationId = G.currentDestinationStationId,
   changes = [],
   changeKey,
   onOpenHoldings,
 }: PlayerSummaryProps) {
   // 順位は最終順位と同じ規則(同額同順位・破産者は下位)で、現在の総資産から並べる
+  const distances = useMemo(
+    () => distancesToDestination(G.map, destinationId),
+    [G.map, destinationId],
+  );
   const ranks = new Map(buildFinalRanking(G).map((e) => [e.playerId, e.rank]));
   return (
     <ul className="player-cards" aria-label="プレイヤー">
       {G.players.map((player) => {
         const station = G.map.stations.find((s) => s.id === player.currentStationId);
+        const steps = distances.get(player.currentStationId);
         const bankrupt = player.status.bankrupt;
         const active = !G.gameOver && player.id === currentPlayerId;
         const change = changes.find((c) => c.playerId === player.id);
@@ -149,6 +157,12 @@ export function PlayerSummary({
               <span className="player-card-station">
                 {bankrupt ? '脱落(駒は盤面から外れた)' : (station?.name ?? '?')}
               </span>
+              {!bankrupt && !G.gameOver && (
+                <span className="player-distance" title="目的地までの最短歩数">
+                  <Icon name="flag" size={12} />
+                  {steps === undefined ? '経路なし' : `最短${steps}歩`}
+                </span>
+              )}
               {active && <span className="turn-pill">手番</span>}
             </div>
             <dl className="player-card-stats">

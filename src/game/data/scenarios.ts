@@ -7,6 +7,7 @@ export const econopolisScenario: GameScenario = {
   name: 'エコノポリス',
   map: sampleMap,
   properties: sampleProperties,
+  destinationReward: { base: 200, perStep: 100, maxSteps: 4 },
   startStationId: 'central',
   economicEvents: sampleEvents,
   cashEvents: sampleCashEvents,

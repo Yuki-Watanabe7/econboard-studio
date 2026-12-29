@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DESTINATION_REWARD,
+  determineDestinationReward,
   calculateDestinationReward,
   resolveDestinationArrival,
   selectDestinationStation,
 } from '../rules/destination';
 import { createInitialState, START_STATION_ID } from '../initialState';
-import { movePlayer } from '../rules/movement';
 import { sampleMap } from '../sampleData';
 import type { GameState } from '../types';
-import { setupState } from './testUtils';
+import { distancesToDestination, getReachableStations, movePlayer } from '../rules/movement';
+import { buildArrivalPreview } from '../rules/preview';
+import { getGameScenario } from '../scenarios';
+import { graphMap, lineMap, setupState } from './testUtils';
 
 /** プレイヤー0 を現在の目的地へ移動させた直後の状態を作る */
 function arriveAtDestination(state: GameState = setupState()): GameState {
@@ -70,9 +72,131 @@ describe('createInitialState(目的地)', () => {
   });
 });
 
+describe('目的地までの最短歩数', () => {
+  it('座標や駅の並びを使わず、分岐とループを含む接続を数える', () => {
+    const map = graphMap(
+      ['A', 'B', 'C', 'D', 'E'],
+      [
+        ['A', 'B'],
+        ['B', 'C'],
+        ['C', 'D'],
+        ['A', 'C'],
+      ],
+    );
+    expect(distancesToDestination(map, 'D')).toEqual(
+      new Map([
+        ['D', 0],
+        ['C', 1],
+        ['B', 2],
+        ['A', 2],
+      ]),
+    );
+    expect(distancesToDestination(map, 'missing').size).toBe(0);
+  });
+
+  it('最短1歩でも出目2で行き止まりの目的地には止まれない。別の候補では遠ざかる', () => {
+    const state = setupState();
+    state.map = lineMap;
+    state.currentDestinationStationId = 'A';
+    state.players[0].currentStationId = 'B';
+    expect(getReachableStations(state.map, 'B', 2)).toEqual(['D']);
+    expect(buildArrivalPreview(state, '0', 'D')).toMatchObject({
+      remainingSteps: 3,
+      stepsCloser: -2,
+      destinationReward: 0,
+    });
+    expect(buildArrivalPreview(state, '0', 'A')).toMatchObject({
+      remainingSteps: 0,
+      stepsCloser: 1,
+      destinationReward: state.currentDestinationReward,
+    });
+  });
+
+  it('近づく候補と、周回して同じ駅に戻る候補を区別する', () => {
+    const state = setupState();
+    state.map = graphMap(
+      ['A', 'B', 'C', 'D'],
+      [
+        ['A', 'B'],
+        ['B', 'C'],
+        ['C', 'A'],
+        ['C', 'D'],
+      ],
+    );
+    state.players[0].currentStationId = 'A';
+    state.currentDestinationStationId = 'D';
+    expect(getReachableStations(state.map, 'A', 3)).toContain('A');
+    expect(buildArrivalPreview(state, '0', 'A')).toMatchObject({
+      remainingSteps: 2,
+      stepsCloser: 0,
+    });
+    expect(buildArrivalPreview(state, '0', 'C')).toMatchObject({
+      remainingSteps: 1,
+      stepsCloser: 1,
+    });
+  });
+});
+
 describe('calculateDestinationReward', () => {
-  it('MVP では固定額を返す', () => {
-    expect(calculateDestinationReward(setupState(), '0')).toBe(DESTINATION_REWARD);
+  it('初回抽選は開始駅からの最短歩数で決まり、誰が取りに行っても同額', () => {
+    const state = setupState();
+    expect(state.currentDestinationReward).toBe(300);
+    expect(calculateDestinationReward(state, '0')).toBe(300);
+    expect(calculateDestinationReward(state, '1')).toBe(300);
+    expect(state.logs.find((log) => log.type === 'destination')?.message).toContain(
+      '先着報酬 300G',
+    );
+  });
+
+  it('最寄りの現役プレイヤーを基準に、シナリオの上限を適用する', () => {
+    const state = setupState();
+    const scenario = { map: lineMap, destinationReward: { base: 500, perStep: 100, maxSteps: 2 } };
+    const [far, near] = state.players;
+    far.currentStationId = 'A';
+    near.currentStationId = 'C';
+    expect(determineDestinationReward(scenario, state.players, 'D')).toBe(600);
+    near.currentStationId = 'D';
+    expect(determineDestinationReward(scenario, state.players, 'D')).toBe(500);
+    near.status.bankrupt = true;
+    expect(determineDestinationReward(scenario, state.players, 'D')).toBe(700);
+  });
+
+  it('迂回しても抽選時の金額を支払い、次の抽選時だけ報酬を更新する', () => {
+    const start = setupState();
+    const distances = distancesToDestination(start.map, start.currentDestinationStationId);
+    const far = start.map.stations.find((s) => distances.get(s.id)! > 1)!;
+    const detour = movePlayer(start, '0', far.id);
+    if (!detour.ok) throw new Error(detour.reason);
+    expect(calculateDestinationReward(detour.state, '0')).toBe(start.currentDestinationReward);
+    const arrived = arriveAtDestination(detour.state);
+    expect(arrived.currentDestinationReward).toBe(start.currentDestinationReward);
+    const result = resolveDestinationArrival(arrived, '0', () => 0.99);
+    if (!result.ok) throw new Error(result.reason);
+    const next = result.state;
+    expect(next.players[0].cash - start.players[0].cash).toBe(start.currentDestinationReward);
+    expect(next.currentDestinationReward).toBe(
+      determineDestinationReward(
+        getGameScenario(next),
+        next.players,
+        next.currentDestinationStationId,
+      ),
+    );
+    expect(next.logs.at(-1)?.detail).toMatchObject({
+      kind: 'destinationChanged',
+      reward: next.currentDestinationReward,
+    });
+    expect(resolveDestinationArrival(next, '0', () => 0)).toEqual({ ok: true, state: next });
+  });
+
+  it('別の駒の駅が次に選ばれたら基本額に戻り、そこにいるだけでは支払わない', () => {
+    const arrived = arriveAtDestination();
+    const result = resolveDestinationArrival(arrived, '0', () => 0);
+    if (!result.ok) throw new Error(result.reason);
+    const next = result.state;
+    expect(next.currentDestinationStationId).toBe(next.players[1].currentStationId);
+    expect(next.currentDestinationReward).toBe(200);
+    expect(next.players[1].cash).toBe(arrived.players[1].cash);
+    expect(next.logs.filter((log) => log.detail?.kind === 'destinationReached')).toHaveLength(1);
   });
 
   it('存在しないプレイヤーには 0 を返す', () => {
@@ -100,7 +224,7 @@ describe('resolveDestinationArrival', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const player = result.state.players[0];
-    expect(player.cash).toBe(state.players[0].cash + DESTINATION_REWARD);
+    expect(player.cash).toBe(state.players[0].cash + state.currentDestinationReward);
     expect(player.netWorth).toBe(player.cash); // 物件未所有なので総資産 = 現金
   });
 
@@ -113,7 +237,7 @@ describe('resolveDestinationArrival', () => {
     const arrivalLog = result.state.logs.find(
       (l) => l.type === 'destination' && l.message.includes('到着'),
     );
-    expect(arrivalLog?.message).toContain(`${DESTINATION_REWARD.toLocaleString()}G`);
+    expect(arrivalLog?.message).toContain(`${state.currentDestinationReward.toLocaleString()}G`);
     expect(arrivalLog?.playerId).toBe('0');
   });
 

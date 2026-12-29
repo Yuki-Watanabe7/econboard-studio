@@ -2,7 +2,7 @@ import { SETTLEMENT_MONTH, START_MONTH } from './rules/calendar';
 import type { GameState, ItemId, Player } from './types';
 import { DEFAULT_SCENARIO_ID, getScenario } from './scenarios';
 import { updateEconomicNews } from './rules/news';
-import { selectDestinationStation } from './rules/destination';
+import { determineDestinationReward, selectDestinationStation } from './rules/destination';
 import { grantItem } from './rules/items';
 
 export const INITIAL_CASH = 10000;
@@ -60,6 +60,7 @@ export function createInitialState(
   // 最初の目的地。全員が立つスタート駅は除外する(開始と同時の到着を防ぐ)
   const destinationStationId =
     selectDestinationStation(scenario.map.stations, random, [startStationId]) ?? startStationId;
+  const destinationReward = determineDestinationReward(scenario, players, destinationStationId);
   const destinationName =
     scenario.map.stations.find((s) => s.id === destinationStationId)?.name ?? destinationStationId;
 
@@ -87,12 +88,13 @@ export function createInitialState(
         year: 1,
         month: START_MONTH,
         type: 'destination',
-        message: `最初の目的地は ${destinationName} に決まった`,
+        message: `最初の目的地は ${destinationName} に決まった。先着報酬 ${destinationReward.toLocaleString()}G`,
       },
     ],
     pendingTradeOffer: null,
     economicState: { activeModifiers: [], forecast: null },
     currentDestinationStationId: destinationStationId,
+    currentDestinationReward: destinationReward,
     lastDiceRoll: null,
     lastDiceRolls: [],
     diceRollCount: 0,

@@ -101,10 +101,15 @@ describe('結果の行(buildResultRows)', () => {
     ]);
     const [reached, next, maintenance] = rows;
     expect(reached.title).toBe('プレイヤー1が温泉郷に到着!');
-    expect(reached.amounts).toEqual([{ playerId: '0', amount: 2000, label: '報酬' }]);
+    expect(reached.amounts).toEqual([
+      { playerId: '0', amount: start.currentDestinationReward, label: '報酬' },
+    ]);
     expect(reached.stationId).toBe('hot-spring');
     // 次の目的地の行は、見せるまで前の目的地(到着した駅)を保つための情報を持つ
     expect(next.stationId).toBe(after.currentDestinationStationId);
+    expect(next.notes.join('')).toContain(
+      `先着で +${after.currentDestinationReward.toLocaleString()}G`,
+    );
     expect(next.previousDestinationId).toBe('hot-spring');
     expect(maintenance.tone).toBe('loss');
     expect(maintenance.notes).toContain('保有物件2件 × 300G');
@@ -504,7 +509,7 @@ describe('結果の帯と関連する表示', () => {
       }),
     );
     expect(html).toContain('目的地到着');
-    expect(html).toContain('+2,000G');
+    expect(html).toContain(`+${start.currentDestinationReward.toLocaleString()}G`);
     expect(html).not.toContain('次の目的地');
     expect(html).toContain('ほかに1件');
 
@@ -553,6 +558,7 @@ describe('結果の帯と関連する表示', () => {
       remainingMonths: 36,
       turnNumber: 1,
       gameOver: false,
+      destinationReward: 450,
       destinationName: 'ハーバー',
       onFocusDestination: () => {},
       onOpenLog: () => {},

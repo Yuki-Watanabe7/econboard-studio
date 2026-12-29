@@ -1,4 +1,14 @@
-import type { GameState, PlayerId, RuleResult, Station, StationId } from '../types';
+import { getGameScenario } from '../scenarios';
+import { distancesToDestination } from './movement';
+import type {
+  GameScenario,
+  Player,
+  GameState,
+  PlayerId,
+  RuleResult,
+  Station,
+  StationId,
+} from '../types';
 import { addLog, findPlayer, findStation, updatePlayer } from './helpers';
 import { recalculateAllNetWorth } from './settlement';
 
@@ -13,16 +23,7 @@ import { recalculateAllNetWorth } from './settlement';
  * 移動ログ → 目的地到着報酬 → 駅種別効果(経済イベント)。
  */
 
-/** 目的地到着報酬の固定額(MVP) */
-export const DESTINATION_REWARD = 2000;
-
-/**
- * 次の目的地を1駅選ぶ。候補がなければ null。
- *
- * excludeStationIds に直前の目的地を渡すことで「同じ駅の連続選択」を防ぐ。
- * MVP では一様ランダム。将来、現在地からの距離や地域に応じた重み付けを行う場合は
- * この関数に選択コンテキストを渡して拡張する。
- */
+/** 除外駅を除いた全駅から一様に1駅選ぶ。候補がなければ null。 */
 export function selectDestinationStation(
   stations: Station[],
   random: () => number,
@@ -37,17 +38,25 @@ export function selectDestinationStation(
 }
 
 /**
- * 目的地到着報酬を計算する。MVP では固定額。
- *
- * 将来の拡張候補(距離連動・年数連動・順位補正)がいずれも GameState と
- * 対象プレイヤーから導出できるよう、この署名で固定している。
+ * 抽選時に最も近い現役の駒からの最短歩数で、全員に共通の報酬を決める。
+ * 誰かが既にいる駅なら0歩。以後は迂回・振り直し・手番の経過でも増額しない。
  */
+export function determineDestinationReward(
+  scenario: Pick<GameScenario, 'map' | 'destinationReward'>,
+  players: Player[],
+  destinationId: StationId,
+): number {
+  const distances = distancesToDestination(scenario.map, destinationId);
+  const { base, perStep, maxSteps } = scenario.destinationReward;
+  const steps = players
+    .filter((player) => !player.status.bankrupt)
+    .map((player) => distances.get(player.currentStationId))
+    .filter((distance): distance is number => distance !== undefined);
+  return base + perStep * (steps.length ? Math.min(maxSteps, ...steps) : 0);
+}
+
 export function calculateDestinationReward(state: GameState, playerId: PlayerId): number {
-  const player = findPlayer(state, playerId);
-  if (!player) {
-    return 0;
-  }
-  return DESTINATION_REWARD;
+  return findPlayer(state, playerId) ? state.currentDestinationReward : 0;
 }
 
 /**
@@ -67,7 +76,7 @@ export function resolveDestinationArrival(
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };
   }
-  if (player.currentStationId !== state.currentDestinationStationId) {
+  if (player.status.bankrupt || player.currentStationId !== state.currentDestinationStationId) {
     return { ok: true, state };
   }
   const station = findStation(state, state.currentDestinationStationId);
@@ -89,12 +98,28 @@ export function resolveDestinationArrival(
   const nextDestinationId = selectDestinationStation(next.map.stations, random, [station.id]);
   if (nextDestinationId !== null) {
     const nextStation = findStation(next, nextDestinationId);
-    next = { ...next, currentDestinationStationId: nextDestinationId };
-    next = addLog(next, 'destination', `次の目的地は ${nextStation?.name} に決まった`, undefined, {
-      kind: 'destinationChanged',
-      fromStationId: station.id,
-      toStationId: nextDestinationId,
-    });
+    const nextReward = determineDestinationReward(
+      getGameScenario(next),
+      next.players,
+      nextDestinationId,
+    );
+    next = {
+      ...next,
+      currentDestinationStationId: nextDestinationId,
+      currentDestinationReward: nextReward,
+    };
+    next = addLog(
+      next,
+      'destination',
+      `次の目的地は ${nextStation?.name} に決まった。先着報酬 ${nextReward.toLocaleString()}G`,
+      undefined,
+      {
+        kind: 'destinationChanged',
+        fromStationId: station.id,
+        toStationId: nextDestinationId,
+        reward: nextReward,
+      },
+    );
   }
 
   return { ok: true, state: recalculateAllNetWorth(next) };

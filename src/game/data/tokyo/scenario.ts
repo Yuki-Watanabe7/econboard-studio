@@ -152,6 +152,7 @@ const properties = buildProperties(
 export const tokyoScenario: GameScenario = {
   id: 'tokyo-subway',
   name: '東京地下鉄',
+  destinationReward: { base: 600, perStep: 150, maxSteps: 12 },
   startStationId: 'M18',
   map: {
     id: 'tokyo-subway',

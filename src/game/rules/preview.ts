@@ -1,4 +1,5 @@
 import type { GameState, PlayerId, Property, Station, StationId, StationType } from '../types';
+import { distancesToDestination } from './movement';
 import { calculateDestinationReward } from './destination';
 import {
   calculatePropertyIncome,
@@ -44,6 +45,9 @@ export interface ArrivalPreview {
   station: Station;
   stationType: StationType;
   isDestination: boolean;
+  /** この駅で止まった後の最短歩数と、現在地から何歩近づくか。経路がない場合は null */
+  remainingSteps: number | null;
+  stepsCloser: number | null;
   /** 目的地なら到着報酬、そうでなければ 0 */
   destinationReward: number;
   properties: PropertyPreview[];
@@ -62,6 +66,7 @@ export function buildArrivalPreview(
   state: GameState,
   playerId: PlayerId,
   stationId: StationId,
+  distances = distancesToDestination(state.map, state.currentDestinationStationId),
 ): ArrivalPreview | null {
   const station = findStation(state, stationId);
   const player = findPlayer(state, playerId);
@@ -103,11 +108,16 @@ export function buildArrivalPreview(
       };
     });
 
+  const remainingSteps = distances.get(station.id) ?? null;
+  const currentSteps = distances.get(player.currentStationId);
   const isDestination = state.currentDestinationStationId === station.id;
   return {
     station,
     stationType: station.stationType,
     isDestination,
+    remainingSteps,
+    stepsCloser:
+      currentSteps === undefined || remainingSteps === null ? null : currentSteps - remainingSteps,
     destinationReward: isDestination ? calculateDestinationReward(state, playerId) : 0,
     properties,
     affordableCount: properties.filter((p) => p.outlook === 'affordable').length,

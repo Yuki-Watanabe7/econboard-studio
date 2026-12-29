@@ -1,4 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
+import { distancesToDestination } from '../game/rules/movement';
 import { buildArrivalPreview, type ArrivalPreview } from '../game/rules/preview';
 import type { ItemActionAvailability } from '../game/rules/turnActions';
 import type { GameState, StationId } from '../game/types';
@@ -65,15 +66,19 @@ export function MovePanel({
   const [query, setQuery] = useState('');
   const player = G.players.find((p) => p.id === currentPlayerId);
 
+  const distances = useMemo(
+    () => distancesToDestination(G.map, G.currentDestinationStationId),
+    [G.map, G.currentDestinationStationId],
+  );
   const previews = useMemo(
     () =>
       G.reachableStationIds
-        .map((id) => buildArrivalPreview(G, currentPlayerId, id))
+        .map((id) => buildArrivalPreview(G, currentPlayerId, id, distances))
         .filter((p): p is ArrivalPreview => p !== null)
         .map((p, order) => ({ p, order }))
         .sort((a, b) => sortRank(a.p) - sortRank(b.p) || a.order - b.order)
         .map(({ p }) => p),
-    [G, currentPlayerId],
+    [G, currentPlayerId, distances],
   );
   const q = normalizeSearchText(query);
   const visible = previews.filter((p) => {
@@ -116,6 +121,12 @@ export function MovePanel({
             {G.lastDiceRolls.length > 1 && (
               <span className="muted">({G.lastDiceRolls.join(' + ')})</span>
             )}
+          </span>
+          <span className="move-goal">
+            <Icon name="flag" size={14} />
+            {G.reachableStationIds.includes(G.currentDestinationStationId)
+              ? 'この出目で到着可・先着で報酬'
+              : 'この出目では目的地に止まれません'}
           </span>
           {onUseItem &&
             rerollItems.map((item) => (
@@ -186,12 +197,13 @@ export function MovePanel({
                     {p.properties.some((item) => item.news) && (
                       <span className="news-indicator">予兆</span>
                     )}
+                    {!p.isDestination && <GoalDistance preview={p} />}
                   </span>
                   <span className="candidate-facts">
                     {p.isDestination && (
                       <span className="chip chip--destination">
                         <Icon name="flag" size={13} />
-                        目的地
+                        目的地 +{formatMoney(p.destinationReward)}
                       </span>
                     )}
                     {p.properties.length > 0 ? (
@@ -234,6 +246,22 @@ export function MovePanel({
         </section>
       )}
     </div>
+  );
+}
+
+function GoalDistance({ preview }: { preview: ArrivalPreview }) {
+  const { remainingSteps, stepsCloser } = preview;
+  const closer = stepsCloser !== null && stepsCloser > 0;
+  let change = '';
+  if (stepsCloser !== null) {
+    if (stepsCloser === 0) change = '同じ';
+    else change = `${Math.abs(stepsCloser)}歩${closer ? '近づく' : '遠ざかる'}`;
+  }
+  return (
+    <span className="goal-distance">
+      {remainingSteps === null ? '目的地への経路なし' : `目的地まで最短${remainingSteps}歩`}
+      {change && <span className={closer ? 'goal-closer' : undefined}>・{change}</span>}
+    </span>
   );
 }
 
@@ -306,7 +334,7 @@ export function ArrivalDetails({
               目的地(到着で +{formatMoney(preview.destinationReward)})
             </span>
           ) : (
-            <span className="muted">目的地ではない</span>
+            <GoalDistance preview={preview} />
           )}
         </li>
         {lines.length > 0 && (
