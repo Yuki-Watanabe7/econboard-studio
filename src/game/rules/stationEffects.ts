@@ -10,7 +10,7 @@ import type {
 import { applyEconomicEvent, isEventActive, selectEconomicEvent } from './economy';
 import { applyCashEvent, selectCashEvent } from './cashEvents';
 import { acquireRandomItem } from './items';
-import { addLog, findPlayer, findStation } from './helpers';
+import { addLog, findPlayer, findStation, PAYMENT_REQUIRED } from './helpers';
 
 export { selectEconomicEvent };
 
@@ -34,6 +34,7 @@ export function resolveStationArrival(
   items: ItemDefinition[] = [],
   itemPool: ItemId[] = [],
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };

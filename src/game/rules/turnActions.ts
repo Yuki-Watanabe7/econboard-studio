@@ -8,7 +8,7 @@ import type {
   StationId,
   TradeOffer,
 } from '../types';
-import { findPlayer, findStation } from './helpers';
+import { findPlayer, findStation, PAYMENT_REQUIRED } from './helpers';
 import { MAX_INVENTORY_SIZE, isInventoryFull, isItemUsableNow } from './items';
 import type { PurchaseOutlook } from './preview';
 import { validateTradeAcceptance, validateTradeOffer, type TradeOfferInput } from './trade';
@@ -50,6 +50,7 @@ function unavailable(reason: string): ActionAvailability {
 function blockedReason(state: GameState, playerId: PlayerId): string | null {
   const player = findPlayer(state, playerId);
   if (state.gameOver) return 'ゲームは終了しました';
+  if (state.pendingPayment) return PAYMENT_REQUIRED;
   if (!player) return 'プレイヤーが見つかりません';
   if (player.status.bankrupt) return `${player.name}は破産しています`;
   return null;
@@ -278,6 +279,7 @@ export function getTradeActions(state: GameState): TradeActions {
   else propose = AVAILABLE;
 
   if (!offer) return { propose, pending: null };
+  const rejectReason = state.gameOver || state.pendingPayment ? blocked : null;
   const acceptInvalid = state.gameOver
     ? 'ゲームは終了しました'
     : validateTradeAcceptance(state, offer.id);
@@ -290,7 +292,7 @@ export function getTradeActions(state: GameState): TradeActions {
         acceptInvalid === null
           ? AVAILABLE
           : unavailable(ACCEPT_REASONS[acceptInvalid] ?? acceptInvalid),
-      reject: state.gameOver ? unavailable('ゲームは終了しました') : AVAILABLE,
+      reject: rejectReason ? unavailable(rejectReason) : AVAILABLE,
     },
   };
 }

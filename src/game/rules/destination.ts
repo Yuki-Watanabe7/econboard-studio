@@ -9,7 +9,7 @@ import type {
   Station,
   StationId,
 } from '../types';
-import { addLog, findPlayer, findStation, updatePlayer } from './helpers';
+import { addLog, findPlayer, findStation, updatePlayer, PAYMENT_REQUIRED } from './helpers';
 import { recalculateAllNetWorth } from './settlement';
 
 /**
@@ -69,6 +69,7 @@ export function resolveDestinationArrival(
   playerId: PlayerId,
   random: () => number,
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   if (state.gameOver) {
     return { ok: true, state };
   }

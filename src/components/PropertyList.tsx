@@ -37,6 +37,7 @@ interface PropertyListProps {
   economicEvents: EconomicEvent[];
   /** 連打を防ぐため操作を受け付けない間は true(押しても捨てられる) */
   locked?: boolean;
+  onSell?: () => void;
   onBuy: (propertyId: PropertyId) => void;
   /** 所有者の名前から、その人の保有資産を開く */
   onShowHoldings?: (playerId: string) => void;
@@ -54,6 +55,7 @@ export function PropertyList({
   economicEvents,
   locked = false,
   onBuy,
+  onSell,
   onShowHoldings,
 }: PropertyListProps) {
   const player = G.players.find((p) => p.id === currentPlayerId);
@@ -79,6 +81,11 @@ export function PropertyList({
           {appraisals.length}件のうち未所有 {unowned.length}件
           {buyable.length > 0 && <strong>(今買える {buyable.length}件)</strong>}
         </p>
+      )}
+      {onSell && (
+        <button type="button" className="button-secondary button-small" onClick={onSell}>
+          保有物件を売却して資金を作る
+        </button>
       )}
       <ul className="property-list">
         {appraisals.map((appraisal) => {

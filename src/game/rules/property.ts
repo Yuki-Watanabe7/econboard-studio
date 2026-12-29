@@ -1,5 +1,12 @@
 import type { GameState, PlayerId, PropertyId, RuleResult } from '../types';
-import { addLog, findPlayer, findProperty, updatePlayer, updateProperty } from './helpers';
+import {
+  addLog,
+  findPlayer,
+  findProperty,
+  updatePlayer,
+  updateProperty,
+  PAYMENT_REQUIRED,
+} from './helpers';
 import { recalculateAllNetWorth } from './settlement';
 import { logSynergyChanges } from './synergy';
 
@@ -13,6 +20,7 @@ export function buyProperty(
   playerId: PlayerId,
   propertyId: PropertyId,
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };

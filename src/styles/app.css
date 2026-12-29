@@ -2916,6 +2916,89 @@ input {
   margin-left: 8px;
 }
 
+/* 通常売却と緊急売却で見積もりと選択欄を共用する */
+.sale-dialog {
+  width: min(540px, 96vw);
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid var(--ink-600);
+  border-radius: var(--radius-lg);
+  background: var(--ink-900);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.sale-dialog::backdrop {
+  background: rgba(6, 12, 31, 0.72);
+}
+.sale-dialog header,
+.sale-dialog footer,
+.sale-preview {
+  padding: 14px 18px;
+}
+.sale-dialog :is(h2, h3, dl, dd, p) {
+  margin: 0;
+}
+.sale-dialog p,
+.sale-dialog small {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.sale-dialog h2 small {
+  display: inline;
+  margin-left: 8px;
+  font-size: 0.85rem;
+}
+.sale-options {
+  max-height: 32dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sale-options label {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ink-line);
+  background: var(--ink-800);
+  cursor: pointer;
+}
+.sale-options input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gold);
+}
+.sale-options label:has(:checked) {
+  background: var(--ink-700);
+  box-shadow: inset 3px 0 var(--gold);
+}
+.sale-options strong,
+.sale-preview h3 {
+  color: var(--gold-strong);
+}
+.sale-preview h3 span {
+  margin-left: 12px;
+  color: var(--negative);
+}
+.sale-preview dl > div,
+.sale-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+.sale-dialog footer {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  background: var(--ink-850);
+}
+
 .holdings-totals {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -3515,7 +3598,8 @@ input {
 }
 
 .log-tone--settlement,
-.log-tone--purchase {
+.log-tone--purchase,
+.log-tone--sale {
   --tone: var(--positive);
 }
 

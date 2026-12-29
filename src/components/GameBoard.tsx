@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import { getGameScenario } from '../game/scenarios';
 import { findMovePath, findMovePaths } from '../game/rules/movement';
+import { canSell } from '../game/rules/sales';
 import { buildHoldings } from '../game/rules/holdings';
 import { countRemainingMonths } from '../game/rules/settlement';
 import {
@@ -14,6 +15,7 @@ import { sampleItems, shopOffers } from '../game/sampleData';
 import type { GameState, PlayerId, StationId } from '../game/types';
 import { ActionDock } from './ActionDock';
 import { HoldingsPanel } from './assets/HoldingsPanel';
+import { SaleDialog } from './assets/SaleDialog';
 import { StationProperties } from './assets/StationProperties';
 import { DebugPanel } from './DebugPanel';
 import { GameHeader } from './GameHeader';
@@ -113,6 +115,7 @@ export function GameBoard({
   } | null>(null);
   const [motionLevel, setMotionLevel] = useMotionLevel();
 
+  const [saleOpen, setSaleOpen] = useState(false);
   const currentPlayerId = ctx.currentPlayer;
   const scenario = getGameScenario(G);
   const appearance = getScenarioAppearance(scenario.id);
@@ -139,6 +142,10 @@ export function GameBoard({
   const travel = travelState.travel;
   /** 画面に見せる状態。駒が着くまでは移動前の状態を見せ、着いたらゲームの状態に合わせる */
   const shown = travel ? travel.before : G;
+  const openSale =
+    !travel && !G.pendingPayment && canSell(G, currentPlayerId)
+      ? () => setSaleOpen(true)
+      : undefined;
 
   // --- 結果の帯 ---
   const resultContext = useMemo(
@@ -322,6 +329,19 @@ export function GameBoard({
 
   return (
     <div className="game-screen" data-scenario={scenario.id} data-motion={motionLevel}>
+      {(shown.pendingPayment || (saleOpen && openSale)) && (
+        <SaleDialog
+          G={shown}
+          locked={lock.locked}
+          onCancel={() => setSaleOpen(false)}
+          onConfirm={(ids) =>
+            act(() => {
+              moves.sellProperties(ids, shown.pendingPayment?.id ?? null);
+              setSaleOpen(false);
+            })
+          }
+        />
+      )}
       <GameHeader
         scenarioName={scenario.name}
         gameLengthYears={shown.gameLengthYears}
@@ -456,6 +476,7 @@ export function GameBoard({
               actions={propertyActions}
               economicEvents={scenario.economicEvents}
               locked={lock.locked}
+              onSell={openSale}
               onBuy={(propertyId) => act(() => moves.buyProperty(propertyId))}
               onShowHoldings={openHoldings}
             />
@@ -466,6 +487,7 @@ export function GameBoard({
               holdings={holdings}
               currentPlayerId={currentPlayerId}
               selectedPlayerId={holdingsPlayerId}
+              onSell={openSale}
               onSelectPlayer={openHoldings}
               onShowStation={showStation}
               economicEvents={scenario.economicEvents}

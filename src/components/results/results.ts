@@ -434,6 +434,25 @@ export function buildResultRows(
         );
         break;
       }
+      case 'propertiesSold': {
+        const { playerId, proceeds, propertyIds, emergency } = detail;
+        push(
+          baseRow(log, detail.kind, {
+            tone: 'property',
+            art: { type: 'icon', icon: 'building' },
+            kicker: emergency ? '緊急売却' : '物件売却',
+            title: `${name(playerId)}が物件${propertyIds.length}件を売却`,
+            notes: [
+              propertyIds
+                .map((id) => after.properties.find((p) => p.id === id)?.name ?? id)
+                .join('、'),
+            ],
+            amounts: [{ playerId, amount: proceeds, label: '手取り' }],
+            playerId,
+          }),
+        );
+        break;
+      }
       case 'propertyBought': {
         const appraisal = appraiseProperty(after, detail.propertyId);
         const property = appraisal?.property;
@@ -501,7 +520,7 @@ export function buildResultRows(
                   ? `${to}が${from}の提案を断った`
                   : status === 'expired'
                     ? `${from}から${to}への提案は期限切れになった`
-                    : `${from}から${to}への提案は破産により無効になった`,
+                    : `${from}から${to}への提案は無効になった`,
               playerId: status === 'rejected' ? offer.toPlayerId : offer.fromPlayerId,
             }),
           );
@@ -576,7 +595,10 @@ export function buildResultRows(
         );
         if (
           last &&
-          (last.kind === 'propertyBought' || last.kind === 'trade' || last.kind === 'bankrupt')
+          (last.kind === 'propertiesSold' ||
+            last.kind === 'propertyBought' ||
+            last.kind === 'trade' ||
+            last.kind === 'bankrupt')
         ) {
           last.tags.push(...tags);
         } else {

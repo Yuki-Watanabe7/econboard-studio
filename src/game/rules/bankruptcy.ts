@@ -1,6 +1,7 @@
 import type { GameState, Player, PlayerId, RuleResult } from '../types';
-import { addLog, findPlayer, updatePlayer } from './helpers';
+import { addLog, findPlayer, updatePlayer, PAYMENT_REQUIRED } from './helpers';
 import { endPlayerTurn, finalizeGame, recalculateAllNetWorth } from './settlement';
+import { appraiseProperty, salePrice } from './holdings';
 import { logSynergyChanges } from './synergy';
 
 /** 破産していないプレイヤーの一覧 */
@@ -11,12 +12,14 @@ export function solventPlayers(state: GameState): Player[] {
 /**
  * 破産処理。プレイヤーを脱落状態にする。
  * - `status.bankrupt` を true にし、未入金収益を失う
- * - 保有物件をすべて未所有(`ownerPlayerId: null`)に戻す(MVP 仕様: 清算・売却交渉なし)
+ * - 保有物件をすべて未所有(`ownerPlayerId: null`)に戻す
  * - 破産していないプレイヤーが1人以下になったら、その時点でゲームを終了する
  *
  * 将来の支払い系イベントからも再利用できる独立した純粋関数(issue #5)。
  */
 export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
+  if (state.gameOver) return { ok: false, reason: 'ゲームは終了しました' };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };
@@ -73,9 +76,9 @@ export function declareBankruptcy(state: GameState, playerId: PlayerId): RuleRes
 }
 
 /**
- * 汎用の支払い処理。将来の支払い系イベント(税・罰金など)から使う想定。
+ * 所持金イベントとショップの支払い。ショップは事前に現金不足を検査する。
  * - 現金が足りる場合: 全額を支払う
- * - 足りない場合: 払える分だけ支払って現金0になり、破産処理(declareBankruptcy)を行う
+ * - 緊急売却で補える場合は請求を保留し、全件売っても足りない場合だけ破産する
  */
 export function chargePlayer(
   state: GameState,
@@ -83,6 +86,8 @@ export function chargePlayer(
   amount: number,
   description: string,
 ): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
+  if (state.gameOver) return { ok: false, reason: 'ゲームは終了しました' };
   const player = findPlayer(state, playerId);
   if (!player) {
     return { ok: false, reason: `プレイヤー ${playerId} が存在しない` };
@@ -90,8 +95,27 @@ export function chargePlayer(
   if (player.status.bankrupt) {
     return { ok: false, reason: `${player.name} は破産しているため支払いできない` };
   }
-  if (amount < 0) {
+  if (!Number.isFinite(amount) || amount < 0) {
     return { ok: false, reason: '支払額は0以上でなければならない' };
+  }
+
+  if (player.cash < amount) {
+    let available = player.cash;
+    for (const id of player.ownedPropertyIds) {
+      const appraisal = appraiseProperty(state, id);
+      if (!appraisal || appraisal.property.ownerPlayerId !== playerId) continue;
+      available += salePrice(appraisal, 'emergency');
+      if (available >= amount) {
+        const pendingPayment = { id: state.nextLogId, playerId, amount, description };
+        const next = addLog(
+          { ...state, pendingPayment },
+          'settlement',
+          `${player.name} は ${description} の支払い ${amount}G を保留した(不足 ${amount - player.cash}G)`,
+          playerId,
+        );
+        return { ok: true, state: next };
+      }
+    }
   }
 
   const paid = Math.min(player.cash, amount);

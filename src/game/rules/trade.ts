@@ -1,5 +1,5 @@
 import type { GameState, PlayerId, PropertyId, RuleResult, TradeOffer } from '../types';
-import { addLog, findPlayer, updatePlayer, updateProperty } from './helpers';
+import { addLog, findPlayer, updatePlayer, updateProperty, PAYMENT_REQUIRED } from './helpers';
 import { recalculateAllNetWorth } from './settlement';
 import { logSynergyChanges } from './synergy';
 
@@ -25,6 +25,7 @@ function playerOwnsAll(state: GameState, playerId: PlayerId, propertyIds: Proper
  * createTradeOffer と、画面が提案前に理由を示す判定(turnActions.ts)の両方が使う。
  */
 export function validateTradeOffer(state: GameState, input: TradeOfferInput): string | null {
+  if (state.pendingPayment) return PAYMENT_REQUIRED;
   const from = findPlayer(state, input.fromPlayerId);
   const to = findPlayer(state, input.toPlayerId);
   if (!from || !to) {
@@ -108,6 +109,7 @@ export function createTradeOffer(state: GameState, input: TradeOfferInput): Rule
  * 提案の後に所持金や物件の持ち主が変わると、受諾できなくなることがある。
  */
 export function validateTradeAcceptance(state: GameState, offerId: string): string | null {
+  if (state.pendingPayment) return PAYMENT_REQUIRED;
   const offer = state.pendingTradeOffer;
   if (!offer || offer.id !== offerId || offer.status !== 'pending') {
     return '対象のオファーが存在しないか、すでに解決済み';
@@ -183,6 +185,7 @@ export function acceptTradeOffer(state: GameState, offerId: string): RuleResult 
 
 /** オファーを拒否する */
 export function rejectTradeOffer(state: GameState, offerId: string): RuleResult {
+  if (state.pendingPayment) return { ok: false, reason: PAYMENT_REQUIRED };
   const offer = state.pendingTradeOffer;
   if (!offer || offer.id !== offerId || offer.status !== 'pending') {
     return { ok: false, reason: '対象のオファーが存在しないか、すでに解決済み' };

@@ -12,6 +12,8 @@ import type {
 
 /** ルール関数共通の小さなユーティリティ。すべて非破壊(新しい state を返す) */
 
+export const PAYMENT_REQUIRED = '緊急売却で支払いを完了してください';
+
 export function findPlayer(state: GameState, playerId: PlayerId): Player | undefined {
   return state.players.find((p) => p.id === playerId);
 }

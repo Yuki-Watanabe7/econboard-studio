@@ -83,9 +83,9 @@ describe('applyCashEvent', () => {
     ).toBe(true);
   });
 
-  it('現金不足の支払いイベントで既存の破産処理が発動する', () => {
+  it('全物件の緊急売却でも現金が不足する場合は既存の破産処理が発動する', () => {
     let state = setupState();
-    state = giveProperty(state, '0', 'prop-harbor-warehouse');
+    state = giveProperty(state, '0', 'prop-university-cafeteria');
     state = setCash(state, '0', 500);
     const result = applyCashEvent(state, '0', cashEventById('cash-local-tax'));
 
@@ -97,7 +97,7 @@ describe('applyCashEvent', () => {
     expect(player.ownedPropertyIds).toEqual([]);
     // 保有物件は未所有に戻る(declareBankruptcy の清算)
     expect(
-      result.state.properties.find((p) => p.id === 'prop-harbor-warehouse')?.ownerPlayerId,
+      result.state.properties.find((p) => p.id === 'prop-university-cafeteria')?.ownerPlayerId,
     ).toBeNull();
   });
 

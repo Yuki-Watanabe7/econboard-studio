@@ -50,6 +50,7 @@ export const LOG_ICONS: Record<GameLogType, IconName> = {
   system: 'news',
   move: 'train',
   purchase: 'building',
+  sale: 'coin',
   settlement: 'coin',
   trade: 'exchange',
   economy: 'news',

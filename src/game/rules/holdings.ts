@@ -149,6 +149,13 @@ export function appraiseStationProperties(
     .filter((a): a is PropertyAppraisal => a !== null);
 }
 
+// 評価額が高騰していても、買い直しを繰り返して利益が出ないようにする。
+export const SALE_PERCENT = { normal: 90, emergency: 70 } as const;
+
+export function salePrice(appraisal: PropertyAppraisal, mode: keyof typeof SALE_PERCENT): number {
+  return Math.floor((Math.min(appraisal.price, appraisal.value) * SALE_PERCENT[mode]) / 100);
+}
+
 export interface PlayerHoldings {
   playerId: PlayerId;
   cash: number;
