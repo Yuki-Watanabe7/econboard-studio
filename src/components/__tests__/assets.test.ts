@@ -318,8 +318,8 @@ describe('ショップ(ShopPanel)', () => {
     );
     expect(html).toContain('あと2個まで持てます(1/3)');
     expect(count(html, /class="price-tag"/g)).toBe(shopOffers.length);
-    expect(html).toContain('現金が100G足りません');
-    expect(html).toContain('購入後の現金 100G');
+    expect(html).toContain('現金が200G足りません');
+    expect(html).toContain('購入後の現金 150G');
     expect(html).toContain('aria-label="使えるタイミング: 振った後"');
   });
 });

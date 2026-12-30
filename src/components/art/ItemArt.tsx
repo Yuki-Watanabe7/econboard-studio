@@ -93,6 +93,23 @@ function glyphFor(art: ItemArt) {
           <Die x={12.4} y={7.6} size={9.4} value={3} rotate={9} />
         </>
       );
+    case 'ticket':
+      return (
+        <>
+          <path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4Z" />
+          <path d="M8 12h6m3-4v1m0 3v1m0 3v1" />
+        </>
+      );
+    case 'coupon':
+      return (
+        <>
+          <path d="M3 3h10l9 9-10 10-9-9Z" />
+          <circle cx="6.5" cy="6.5" r="1" />
+          <path d="M10 16l5-7" />
+          <circle cx="10" cy="10" r="1" />
+          <circle cx="15" cy="15" r="1" />
+        </>
+      );
     case 'reroll':
       return (
         <>

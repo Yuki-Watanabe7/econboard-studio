@@ -17,11 +17,18 @@ export const regionSchema = z.object({
 /** 駅マス種別。types.ts の StationType と対応させる(種別追加時は両方を更新) */
 export const stationTypeSchema = z.enum(['normal', 'event', 'cashEvent', 'item', 'shop']);
 
+/** ショップマスの品揃え。types.ts の ShopOffer と対応させる */
+export const shopOfferSchema = z.object({
+  itemId: z.string().min(1),
+  price: z.number().int().positive(),
+});
+
 export const stationSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   regionId: z.string().min(1),
   stationType: stationTypeSchema,
+  shopOffers: z.array(shopOfferSchema).min(1).optional(),
   position: z.object({ x: z.number(), y: z.number() }),
   connectedStationIds: z.array(z.string()),
   propertyIds: z.array(z.string()),
@@ -105,6 +112,8 @@ export const itemEffectSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('grantCash'), amount: z.number().int().positive() }),
   z.object({ type: z.literal('multiRoll'), diceCount: z.number().int().min(2) }),
   z.object({ type: z.literal('rerollDice') }),
+  z.object({ type: z.literal('shortenMove') }),
+  z.object({ type: z.literal('purchaseDiscount'), limit: z.number().int().positive() }),
 ]);
 
 export const itemDefinitionSchema = z.object({
@@ -113,12 +122,6 @@ export const itemDefinitionSchema = z.object({
   description: z.string(),
   usableTimings: z.array(itemUsageTimingSchema).min(1),
   effect: itemEffectSchema,
-});
-
-/** ショップマスの品揃え。types.ts の ShopOffer と対応させる */
-export const shopOfferSchema = z.object({
-  itemId: z.string().min(1),
-  price: z.number().int().positive(),
 });
 
 const gameDataSchema = z.object({ map: gameMapSchema, properties: z.array(propertySchema) });
@@ -145,6 +148,15 @@ function checkGameData(
   const propertyIds = new Set(properties.map((p) => p.id));
 
   for (const station of map.stations) {
+    if (station.shopOffers) {
+      if (station.stationType !== 'shop')
+        report(`station ${station.id}: ショップ以外に品揃えがあります`);
+      checkUniqueIds(
+        station.shopOffers.map((o) => ({ id: o.itemId })),
+        'shopOffer',
+        ctx,
+      );
+    }
     if (!regionIds.has(station.regionId)) {
       report(`station ${station.id}: 未定義の region ${station.regionId}`);
     }

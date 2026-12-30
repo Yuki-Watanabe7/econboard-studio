@@ -96,6 +96,7 @@ export function createInitialState(
     economicState: { activeModifiers: [], forecast: null },
     currentDestinationStationId: destinationStationId,
     currentDestinationReward: destinationReward,
+    purchaseDiscountLimit: 0,
     lastDiceRoll: null,
     lastDiceRolls: [],
     diceRollCount: 0,

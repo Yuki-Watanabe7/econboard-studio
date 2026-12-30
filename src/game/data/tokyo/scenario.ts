@@ -1,3 +1,4 @@
+import { shopStock } from '../items';
 import { buildProperties, buildStations } from '../../sampleData';
 import type { ScenarioGeography } from '../../schema';
 import { propertySeedSchema, stationTypeSchema } from '../../schema';
@@ -30,6 +31,18 @@ const stops = rows(stopTable).map(([number, name, site, lat, lon, ward]) => ({
 }));
 const stopsByNumber = new Map(stops.map((stop) => [stop.number, stop]));
 
+// 都心の業務街は投資、外縁は長距離移動、乗換・観光の拠点は行き先の調整を重視。
+const business = shopStock('investment-coupon', 'double-dice', 'reroll-dice');
+const express = shopStock('triple-dice', 'double-dice', 'reroll-dice');
+const local = shopStock('one-less', 'reroll-dice', 'investment-coupon');
+const interchange = shopStock('one-less', 'double-dice', 'triple-dice');
+const shops = new Map([
+  ...['G07', 'H12', 'T08', 'Y18', 'A12', 'E19'].map((id) => [id, business] as const),
+  ...['H20', 'T02', 'I21', 'I27', 'E34'].map((id) => [id, express] as const),
+  ...['T04', 'C15', 'N14', 'I11', 'S03', 'E25'].map((id) => [id, local] as const),
+  ...['Z12', 'N03', 'A08', 'E26'].map((id) => [id, interchange] as const),
+]);
+
 const squares = rows(squareTable);
 export const propertyCandidateIds = squares.filter((row) => row[3] === '○').map((row) => row[0]);
 const squareForSite = new Map<string, string>();
@@ -45,6 +58,7 @@ const seeds = squares.map(([id, members, type, , x, y]) => {
     name: representative.name.split('〈')[0],
     regionId: representative.ward,
     stationType: stationTypeSchema.parse(type),
+    shopOffers: shops.get(id),
     position: { x: Number(x), y: Number(y) },
   };
 });

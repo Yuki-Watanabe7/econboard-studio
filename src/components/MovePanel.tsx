@@ -1,7 +1,8 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { distancesToDestination } from '../game/rules/movement';
+import { sampleItems, shopOffers } from '../game/data/items';
+import { distancesToDestination, isMoveAdjusted } from '../game/rules/movement';
 import { buildArrivalPreview, type ArrivalPreview } from '../game/rules/preview';
-import type { ItemActionAvailability } from '../game/rules/turnActions';
+import { shopCatalog, type ItemActionAvailability } from '../game/rules/turnActions';
 import type { GameState, StationId } from '../game/types';
 import { getGameScenario } from '../game/scenarios';
 import { ModifierTags } from './assets/PropertyFacts';
@@ -30,8 +31,8 @@ interface MovePanelProps {
   /** 候補を指したとき・指すのをやめたとき(null)。盤面に経路を下見として出す */
   onHover?: (stationId: StationId | null) => void;
   onConfirm: () => void;
-  /** 今使える振り直し系のアイテム。候補を見比べた後、この場で振り直せるようにする */
-  rerollItems?: ItemActionAvailability[];
+  /** 候補を見比べた後に使える移動アイテム */
+  afterRollItems?: ItemActionAvailability[];
   onUseItem?: (instanceId: string) => void;
 }
 
@@ -59,7 +60,7 @@ export function MovePanel({
   onSelect,
   onHover,
   onConfirm,
-  rerollItems = [],
+  afterRollItems = [],
   onUseItem,
 }: MovePanelProps) {
   const [filter, setFilter] = useState<Filter>('all');
@@ -88,6 +89,8 @@ export function MovePanel({
   });
   const selected = previews.find((p) => p.station.id === selectedStationId) ?? null;
 
+  const adjusted = isMoveAdjusted(G);
+  const measure = adjusted ? '歩数' : '出目';
   if (!player) return null;
 
   const handleListKey = (event: KeyboardEvent<HTMLUListElement>) => {
@@ -110,26 +113,33 @@ export function MovePanel({
         <h3>
           移動先の候補 <span className="muted">{previews.length}駅</span>
         </h3>
-        <div className="move-roll" aria-label={`出目 ${G.lastDiceRoll ?? 0}`}>
+        <div className="move-roll" aria-label={`移動 ${G.lastDiceRoll ?? 0}歩`}>
           <span className="move-roll-dice" aria-hidden="true">
             {G.lastDiceRolls.map((value, i) => (
               <Die key={`${G.diceRollCount}-${i}`} value={value} index={i} size={20} />
             ))}
           </span>
           <span className="move-roll-total">
-            出目 <strong>{G.lastDiceRoll}</strong>
-            {G.lastDiceRolls.length > 1 && (
-              <span className="muted">({G.lastDiceRolls.join(' + ')})</span>
+            {adjusted ? '移動' : '出目'}{' '}
+            <strong>
+              {G.lastDiceRoll}
+              {adjusted && '歩'}
+            </strong>
+            {(G.lastDiceRolls.length > 1 || adjusted) && (
+              <span className="muted">
+                ({G.lastDiceRolls.join(' + ')}
+                {adjusted && ' − 1'})
+              </span>
             )}
           </span>
           <span className="move-goal">
             <Icon name="flag" size={14} />
             {G.reachableStationIds.includes(G.currentDestinationStationId)
-              ? 'この出目で到着可・先着で報酬'
-              : 'この出目では目的地に止まれません'}
+              ? `この${measure}で到着可・先着で報酬`
+              : `この${measure}では目的地に止まれません`}
           </span>
           {onUseItem &&
-            rerollItems.map((item) => (
+            afterRollItems.map((item) => (
               <button
                 key={item.instanceId}
                 type="button"
@@ -137,7 +147,10 @@ export function MovePanel({
                 onClick={() => onUseItem(item.instanceId)}
               >
                 <Icon name="replay" size={15} />
-                {item.definition.name}で振り直す
+                {item.definition.name}
+                {item.definition.effect.type === 'shortenMove' && G.lastDiceRoll
+                  ? `で${G.lastDiceRoll - 1}歩にする`
+                  : 'で振り直す'}
               </button>
             ))}
         </div>
@@ -360,6 +373,22 @@ export function ArrivalDetails({
           </li>
         )}
       </ul>
+      {station.stationType === 'shop' && (
+        <>
+          <h4 className="arrival-subhead">ショップの品揃え</h4>
+          <ul className="arrival-facts arrival-shop">
+            {shopCatalog(station, sampleItems, shopOffers).map(({ offer, definition }) => (
+              <li key={offer.itemId}>
+                <span>
+                  {definition.name}
+                  <span className="figure-note">{definition.description}</span>
+                </span>
+                <strong>{formatMoney(offer.price)}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <h4 className="arrival-subhead">
         物件
@@ -456,7 +485,7 @@ export function ArrivalDetails({
 
 /**
  * 出発駅から候補までの経路を、同じ路線で進む区間ごとに示す(例: [M] 大手町 → 東京 → 銀座 / [G] → 京橋)。
- * 歩数は出目と同じ。統合した駅マスの中の乗換は歩数に数えず、別マスへの徒歩乗換は1駅として示す。
+ * 歩数はアイテムの調整を含む。統合した駅マスの中の乗換は歩数に数えず、別マスへの徒歩乗換は1駅として示す。
  */
 export function RouteSummary({
   path,

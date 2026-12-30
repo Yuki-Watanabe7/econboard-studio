@@ -2,7 +2,8 @@ import type { Game, Move } from 'boardgame.io';
 import { INVALID_MOVE } from 'boardgame.io/core';
 import type { GameState, ItemId, PlayerId, PropertyId, StationId } from './types';
 import { createInitialState, type InitialStateOptions } from './initialState';
-import { findPlayer, findStation } from './rules/helpers';
+import { getShopActions } from './rules/turnActions';
+import { findPlayer } from './rules/helpers';
 import { applyDiceRoll, movePlayer } from './rules/movement';
 import { resolveStationArrival } from './rules/stationEffects';
 import { resolveDestinationArrival } from './rules/destination';
@@ -158,14 +159,10 @@ const useItemMove: Move<GameState> = ({ G, random }, instanceId: string) => {
  * 現金不足・所持上限・ゲーム終了後・非ショップマスは INVALID_MOVE。
  */
 const buyShopItemMove: Move<GameState> = ({ G }, itemId: ItemId) => {
-  if (G.gameOver || G.pendingPayment) return INVALID_MOVE;
-  if (G.turnStage !== 'arrived') return INVALID_MOVE;
-  const player = findPlayer(G, G.currentPlayerId);
-  if (!player) return INVALID_MOVE;
-  const station = findStation(G, player.currentStationId);
-  if (station?.stationType !== 'shop') return INVALID_MOVE;
-  const offer = shopOffers.find((o) => o.itemId === itemId);
-  if (!offer) return INVALID_MOVE;
+  const shop = getShopActions(G, sampleItems, shopOffers);
+  const action = shop?.offers.find((o) => o.offer.itemId === itemId);
+  if (!action?.availability.available) return INVALID_MOVE;
+  const { offer } = action;
   const result = buyShopItem(G, G.currentPlayerId, offer, sampleItems);
   if (!result.ok) return INVALID_MOVE;
   return result.state;

@@ -214,6 +214,9 @@ function itemEffectNote(definition: ItemDefinition): string {
       return `使うと ${formatMoney(definition.effect.amount)} を受け取れる`;
     case 'multiRoll':
       return `サイコロを${definition.effect.diceCount}個振れる`;
+    case 'shortenMove':
+    case 'purchaseDiscount':
+      return definition.description;
     case 'rerollDice':
       return 'サイコロを振った後に振り直せる';
   }
@@ -424,7 +427,10 @@ export function buildResultRows(
                 ? [`サイコロを${effect.diceCount}個振る`]
                 : effect?.type === 'rerollDice'
                   ? ['サイコロを振り直す']
-                  : [],
+                  : definition &&
+                      (effect?.type === 'shortenMove' || effect?.type === 'purchaseDiscount')
+                    ? [itemEffectNote(definition)]
+                    : [],
             amounts:
               detail.cash !== undefined
                 ? [{ playerId: detail.playerId, amount: detail.cash, label: '受け取り' }]
