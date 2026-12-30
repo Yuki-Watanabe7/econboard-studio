@@ -1,8 +1,9 @@
 import { currentForecast, REALIZATION_CHANCE, type forecastForProperty } from '../game/rules/news';
 import { getGameScenario } from '../game/scenarios';
 import type { GameLogEntry, GameState } from '../game/types';
+import { EventArt } from './art/EventArt';
 import { GameLog } from './GameLog';
-import { economicTags, effectTags } from './results/results';
+import { economicSignal, economicTags, effectTags } from './results/results';
 
 export function ForecastTag({ news }: { news: ReturnType<typeof forecastForProperty> }) {
   if (!news) return null;
@@ -21,7 +22,9 @@ export function EconomicNews({ state, logs }: { state: GameState; logs: GameLogE
   const events = getGameScenario(state).economicEvents;
   const active = events.flatMap((event) => {
     const modifier = activeModifiers.find((m) => m.sourceEventId === event.id);
-    return modifier ? [{ event, tags: economicTags(state, event, modifier.expiresAfter) }] : [];
+    if (!modifier) return [];
+    const tags = economicTags(state, event, modifier.expiresAfter);
+    return [{ event, tags, signal: economicSignal(tags) }];
   });
   const recent = logs.filter((entry) => entry.type === 'economy');
   return (
@@ -30,13 +33,14 @@ export function EconomicNews({ state, logs }: { state: GameState; logs: GameLogE
         <h3>ゲーム内の架空ニュース</h3>
         {pending ? (
           <div className="news-outlook">
-            <strong>
-              予兆 · {pending.due.year}年目{pending.due.month}月に判定
+            <strong className="news-heading" data-signal="pending">
+              <EventArt subject="market" signal="pending" />
+              予兆 · 未確定 · {pending.due.year}年目{pending.due.month}月に判定
             </strong>
             <p>{pending.event.forecastHeadline}</p>
-            <b>{pending.event.name}の可能性</b>
+            <b>予兆「{pending.event.name}」</b>
             {effectTags(pending.event.effects, state).map(({ text }) => (
-              <div key={text}>{text}</div>
+              <div key={text}>実現時のみ {text}</div>
             ))}
             <p className="muted">
               実現すれば
@@ -55,9 +59,12 @@ export function EconomicNews({ state, logs }: { state: GameState; logs: GameLogE
       <section className="sheet-section">
         <h3>発生中の効果</h3>
         {active.length === 0 && <p className="muted">現在、効果はありません。</p>}
-        {active.map(({ event, tags }) => (
+        {active.map(({ event, tags, signal }) => (
           <div key={event.id} className="news-event">
-            <b>{event.name}</b>
+            <b className="news-heading" data-signal={signal}>
+              <EventArt subject="market" signal={signal} />
+              発生中 · {event.name}
+            </b>
             {tags.map(({ text, trend }) => (
               <div key={text} className={trend ? `modifier-effect is-${trend}` : 'muted'}>
                 {text}
@@ -69,7 +76,7 @@ export function EconomicNews({ state, logs }: { state: GameState; logs: GameLogE
       {recent.length > 0 && (
         <section className="sheet-section">
           <h3>最近の発表と結果</h3>
-          <GameLog logs={recent} maxEntries={5} />
+          <GameLog state={state} logs={recent} maxEntries={5} />
         </section>
       )}
     </>

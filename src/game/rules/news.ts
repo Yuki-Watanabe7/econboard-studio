@@ -46,6 +46,8 @@ export function updateEconomicNews(state: GameState, random: () => number): Game
       { ...state, economicState: { ...state.economicState, forecast: null } },
       'economy',
       `【架空ニュース・予兆外れ】「${pending.event.name}」は発生せず。物件への影響なし。`,
+      undefined,
+      { kind: 'forecastMissed', eventId: pending.event.id },
     );
   }
 
@@ -60,6 +62,8 @@ export function updateEconomicNews(state: GameState, random: () => number): Game
       state,
       'economy',
       '【架空ニュース】対象の出来事はすべて発生中。今期は新しい予兆なし。',
+      undefined,
+      { kind: 'forecastSkipped' },
     );
   }
   const due = addMonths(now, 2);
@@ -67,5 +71,7 @@ export function updateEconomicNews(state: GameState, random: () => number): Game
     { ...state, economicState: { ...state.economicState, forecast: { eventId: event.id, due } } },
     'economy',
     `【架空ニュース・予兆】${event.forecastHeadline}（${due.year}年目${due.month}月に判定）`,
+    undefined,
+    { kind: 'forecast', eventId: event.id, due },
   );
 }

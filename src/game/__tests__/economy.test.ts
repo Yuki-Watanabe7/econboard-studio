@@ -96,7 +96,7 @@ describe('applyEconomicEvent', () => {
     });
   });
 
-  it('収益率だけの効果は総資産を変えず、対象の物件の件数だけを影響として添える', () => {
+  it('収益率だけの効果は総資産を変えず、対象物件数と収益率の方向を記録する', () => {
     const state = recalculateAllNetWorth(giveProperty(setupState(), '1', 'prop-harbor-warehouse'));
     const boom = sampleEvents.find((e) => e.id === 'ev-bayside-boom')!;
     const result = applyEconomicEvent(state, boom);
@@ -106,7 +106,7 @@ describe('applyEconomicEvent', () => {
     );
     const detail = result.state.logs.at(-1)?.detail;
     expect(detail?.kind === 'economicEvent' && detail.impacts).toEqual([
-      { playerId: '1', propertyCount: 1, netWorthChange: 0 },
+      { playerId: '1', propertyCount: 1, netWorthChange: 0, yieldTrend: 'up' },
     ]);
   });
 });

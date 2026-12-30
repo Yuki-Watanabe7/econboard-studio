@@ -53,7 +53,13 @@ export function resolveStationArrival(
       if (!events.length) return { ok: true, state };
       return {
         ok: true,
-        state: addLog(state, 'economy', 'イベント駅の出来事はすべて発生中。追加の効果なし。'),
+        state: addLog(
+          state,
+          'economy',
+          'イベント駅の出来事はすべて発生中。追加の効果なし。',
+          undefined,
+          { kind: 'economicEventSkipped' },
+        ),
       };
     }
     return applyEconomicEvent(state, event);

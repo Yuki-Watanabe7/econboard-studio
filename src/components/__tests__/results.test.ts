@@ -19,6 +19,7 @@ import { sampleCashEvents, sampleEvents, sampleItems } from '../../game/sampleDa
 import { DEFAULT_GAME_SETUP, toInitialStateOptions } from '../../game/setup';
 import type { GameState, PlayerId, RuleResult } from '../../game/types';
 import { giveProperty, setupState } from '../../game/__tests__/testUtils';
+import { GameLog } from '../GameLog';
 import { GameHeader } from '../GameHeader';
 import { PlayerSummary } from '../PlayerSummary';
 import {
@@ -141,6 +142,7 @@ describe('結果の行(buildResultRows)', () => {
     const rows = rowsOf(start, after);
     expect(rows.map((r) => r.kind)).toEqual(['cashEvent', 'bankrupt']);
     expect(rows[0].tone).toBe('bankrupt');
+    expect(rows[0].art).toMatchObject({ signal: 'down', major: true });
     expect(rows[0].amounts).toEqual([{ playerId: '0', amount: -100, label: '支払い' }]);
     expect(rows[0].notes).toContain('900G が足りず、支払いきれなかった');
     expect(rows[1].title).toBe('プレイヤー1が破産して脱落');
@@ -152,6 +154,7 @@ describe('結果の行(buildResultRows)', () => {
     const rows = rowsOf(start, ok(applyCashEvent(start, '0', cashEvent('cash-maintenance'))));
     expect(rows[0].amounts).toEqual([{ playerId: '0', amount: -0, label: '支払い' }]);
     expect(formatSignedMoney(-0)).toBe('0G');
+    expect(rows[0].art).toMatchObject({ signal: 'flat' });
   });
 
   it('補助金は現金が最も少ないプレイヤーが受け取り、そのことを同じ行に示す', () => {
@@ -159,8 +162,38 @@ describe('結果の行(buildResultRows)', () => {
     const rows = rowsOf(start, ok(applyCashEvent(start, '0', cashEvent('cash-subsidy'))));
     expect(rows).toHaveLength(1);
     expect(rows[0].tone).toBe('gain');
+    expect(rows[0].playerId).toBe('1');
+    expect(rows[0].art).toMatchObject({ signal: 'up' });
     expect(rows[0].amounts).toEqual([{ playerId: '1', amount: 1500, label: '収入' }]);
     expect(rows[0].notes).toContain('現金が最も少ないプレイヤー2が受け取った');
+  });
+
+  it('保留時は請求だけを示し、緊急売却後の支払いを別に記録する', () => {
+    const start = setCash(giveProperty(setupState(), '0', 'prop-central-department'), '0', 200);
+    const held = ok(applyCashEvent(start, '0', cashEvent('cash-local-tax')));
+    const [row] = rowsOf(start, held);
+    expect(row.art).toMatchObject({ signal: 'held' });
+    expect(row.amounts).toEqual([]);
+    expect(row.tags[0].text).toContain('1,000G');
+    const paid = ok(
+      sellProperties(held, '0', ['prop-central-department'], held.pendingPayment!.id),
+    );
+    expect(rowsOf(held, paid).map((r) => r.kind)).toEqual(['propertiesSold', 'cash']);
+    const history = renderToStaticMarkup(createElement(GameLog, { state: paid, logs: paid.logs }));
+    expect(history.match(/data-kind="cashEvent"/g)).toHaveLength(1);
+    expect(history).toContain('請求額');
+  });
+
+  it('支給先と実際の金額はログの文章や後の残高に依存しない', () => {
+    const start = setCash(setupState(), '1', 500);
+    const after = ok(applyCashEvent(start, '0', cashEvent('cash-subsidy')));
+    const logs = newLogs(start, after).map((log) => ({ ...log, message: '別の表現' }));
+    const state = setCash(after, '1', 30000);
+    const history = renderToStaticMarkup(createElement(GameLog, { state, logs }));
+    expect(history).toContain('プレイヤー2');
+    expect(history).toContain('+1,500G');
+    expect(history).not.toContain('プレイヤー1');
+    expect(history.match(/<summary>/g)).toHaveLength(1);
   });
 
   it('資産税は計算の元にした総資産を内訳に示す', () => {
@@ -188,6 +221,52 @@ describe('結果の行(buildResultRows)', () => {
     const nobody = rowsOf(start, ok(applyEconomicEvent(start, boom)));
     expect(nobody[0].tags[0]).toEqual({ text: 'ベイサイドの収益 +50%', trend: 'up' });
     expect(nobody[0].notes).toContain('対象の物件を持っているプレイヤーはいない');
+  });
+
+  it('複数の効果の上昇と下落を分け、履歴には発生時の保有者だけを示す', () => {
+    const start = recalculateAllNetWorth(
+      giveProperty(setupState(), '1', 'prop-central-department'),
+    );
+    const event = {
+      ...sampleEvents[0],
+      effects: [...sampleEvents[0].effects, ...sampleEvents[1].effects],
+    };
+    const after = ok(applyEconomicEvent(start, event));
+    const [row] = rowsOf(start, after, { ...context, economicEvents: [event] });
+    expect(row.art).toMatchObject({ signal: 'mixed', major: true });
+    expect(row.holdings).toEqual([{ playerId: '1', propertyCount: 1, netWorthChange: -1200 }]);
+    const changed = {
+      ...after,
+      players: after.players.map((p) => ({ ...p, ownedPropertyIds: [] })),
+    };
+    const [saved] = buildResultRows(
+      changed,
+      newLogs(start, after),
+      { ...context, economicEvents: [event] },
+      [],
+    );
+    expect(saved.holdings).toEqual(row.holdings);
+  });
+
+  it('同じ出来事が予兆より早く起きたときだけ実現の行が出て、予定月は重複しない', () => {
+    const start = setupState();
+    const event = sampleEvents[0];
+    const announced = {
+      ...start,
+      economicState: {
+        ...start.economicState,
+        forecast: { eventId: event.id, due: { year: 1, month: 6 } },
+      },
+    };
+    const early = ok(applyEconomicEvent(announced, event));
+    const june = advanceMonth(
+      advanceMonth(early, () => 0),
+      () => 0,
+    );
+    const events = rowsOf(announced, june);
+    expect(events.map((r) => r.kind)).toEqual(['economicEvent']);
+    expect(events[0].kicker).toContain('早期');
+    expect(events[0].art).toMatchObject({ major: true });
   });
 
   it('ショップの購入は支払いをその行の代金にまとめ、1行で示す', () => {
@@ -255,7 +334,8 @@ describe('結果の行(buildResultRows)', () => {
     };
     const midGame = advanceMonth(start, () => 0.5);
     const rows = rowsOf(start, midGame);
-    expect(rows.map((r) => r.kind)).toEqual(['propertyIncome']);
+    expect(rows.map((r) => r.kind)).toEqual(['propertyIncome', 'forecast']);
+    expect(rows[1].art).toMatchObject({ signal: 'pending' });
     expect(rows[0].kicker).toBe('1年目3月末の決算');
     // 収益のないプレイヤーの金額の札は出さない
     expect(rows[0].amounts.map((a) => a.playerId)).toEqual(['0']);
@@ -512,7 +592,7 @@ describe('結果の帯の進み方(feed)', () => {
 });
 
 describe('結果の帯と関連する表示', () => {
-  it('帯は見せている行だけを描き、前の帯は見出しだけの小さな表示にする', () => {
+  it('帯は見せている行だけを描き、前の帯を小さく表示する', () => {
     const start = setupState();
     let after = ok(
       movePlayer({ ...start, currentDestinationStationId: 'riverside' }, '0', 'riverside'),

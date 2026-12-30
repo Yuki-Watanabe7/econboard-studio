@@ -112,6 +112,7 @@ export function chargePlayer(
           'settlement',
           `${player.name} は ${description} の支払い ${amount}G を保留した(不足 ${amount - player.cash}G)`,
           playerId,
+          { kind: 'paymentHeld', playerId, amount },
         );
         return { ok: true, state: next };
       }
