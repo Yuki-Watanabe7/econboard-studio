@@ -64,6 +64,25 @@ function PlayerChip({
   );
 }
 
+function amountClass(amount: number) {
+  if (amount > 0) return 'is-gain';
+  if (amount < 0) return 'is-loss';
+  return undefined;
+}
+
+function Celebration() {
+  return (
+    <svg className="result-stars" viewBox="0 0 80 48" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M49 2l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM21 25l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"
+      />
+      <path fill="none" stroke="currentColor" strokeWidth="3" d="M25 7l4 6m38 11 6-3m-35 9-2 6" />
+      <path fill="none" stroke="#61d9cf" strokeWidth="4" d="M11 15l6 2m42 18 4 5" />
+    </svg>
+  );
+}
+
 export function ResultCard({
   row,
   names,
@@ -76,15 +95,20 @@ export function ResultCard({
   compact?: boolean;
 }) {
   const name = (id: string) => names.get(id) ?? id;
-  const reaction = history || compact ? null : reactionFor(row);
+  const live = !history && !compact;
+  const reaction = live ? reactionFor(row) : null;
   const art = <RowArt art={row.art} />;
+  const saleOrPurchase = row.kind === 'propertyBought' || row.kind === 'propertiesSold';
+  const milestone = live ? row.milestone : undefined;
   return (
     <div
       className={`result-row result-row--${row.tone}`}
       data-kind={row.kind}
+      data-milestone={milestone}
       data-signal={row.art.type === 'event' ? row.art.signal : undefined}
       data-major={row.art.type === 'event' && row.art.major ? 'true' : undefined}
     >
+      {milestone && <Celebration />}
       <span className="result-art" aria-hidden="true">
         {reaction && <Guide {...reaction} />}
         {reaction ? <span className="guide-badge">{art}</span> : art}
@@ -105,6 +129,15 @@ export function ResultCard({
         {!history && row.kind === 'economicEvent' && !row.holdings.length && (
           <span className="result-chip-label">対象物件の保有者なし</span>
         )}
+        {row.metrics && (
+          <ul className="result-tags result-metrics" aria-label="変化">
+            {row.metrics.map((text) => (
+              <li key={text} className="result-tag">
+                {text}
+              </li>
+            ))}
+          </ul>
+        )}
         {row.tags.length > 0 && (
           <ul className="result-tags" aria-label="効果">
             {row.tags.map((tag, i) => (
@@ -118,8 +151,11 @@ export function ResultCard({
           <ul className="result-chips" aria-label="誰に何が起きたか">
             {row.amounts.map((a, i) => (
               <PlayerChip key={`a${i}`} playerId={a.playerId} name={name(a.playerId)}>
-                <span className="result-chip-label">{a.label}</span>
-                <strong className={a.amount > 0 ? 'is-gain' : a.amount < 0 ? 'is-loss' : undefined}>
+                <span className="result-chip-label">
+                  {saleOrPurchase && '現金・'}
+                  {a.label}
+                </span>
+                <strong className={saleOrPurchase ? undefined : amountClass(a.amount)}>
                   {formatSignedMoney(a.amount)}
                 </strong>
               </PlayerChip>
@@ -128,7 +164,7 @@ export function ResultCard({
               <PlayerChip key={`h${h.playerId}`} playerId={h.playerId} name={name(h.playerId)}>
                 <span className="result-chip-label">物件{h.propertyCount}件</span>
                 {h.netWorthChange !== 0 && (
-                  <strong className={h.netWorthChange > 0 ? 'is-gain' : 'is-loss'}>
+                  <strong className={amountClass(h.netWorthChange)}>
                     総資産 {formatSignedMoney(h.netWorthChange)}
                   </strong>
                 )}
@@ -202,9 +238,17 @@ export function ResultFeed({
               <Icon name="close" size={14} />
             </button>
             {rest > 0 ? (
-              <p className="result-panel-foot result-more" aria-hidden="true">
-                ほかに{rest}件…
-              </p>
+              <button
+                type="button"
+                className="result-panel-foot result-more result-log-link"
+                onFocus={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onReveal(panel.key);
+                }}
+              >
+                ほかに{rest}件… すべて表示
+              </button>
             ) : compact ? null : (
               <p className="result-panel-foot">
                 <button

@@ -27,7 +27,9 @@ export function reactionFor(row: ResultRow): Reaction | null {
     const noOwner = row.holdings.length === 0 && (art.signal === 'up' || art.signal === 'down');
     return { guide: 'reporter', expression: noOwner ? 'calm' : expression };
   }
+  if (row.milestone === 'expansion') return { guide: 'reporter', expression: 'happy' };
   switch (row.kind) {
+    case 'itemGained':
     case 'destinationReached':
     case 'gameOver':
       return { guide: 'conductor', expression: 'happy' };

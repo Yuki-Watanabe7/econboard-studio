@@ -6,6 +6,7 @@ import { detectTravel } from '../turn/travel';
 import type { Effect } from './effects';
 
 function resultEffect(row: ResultRow): Effect | null {
+  if (row.milestone === 'expansion') return 'reward';
   switch (row.kind) {
     case 'gameOver':
       return 'victory';
@@ -20,7 +21,7 @@ function resultEffect(row: ResultRow): Effect | null {
     case 'itemUsed':
       return 'item';
     case 'propertiesSold':
-      return 'gain';
+      return 'purchase';
     case 'propertyIncome':
       return row.amounts.some(({ amount }) => amount > 0) ? 'gain' : 'news';
   }

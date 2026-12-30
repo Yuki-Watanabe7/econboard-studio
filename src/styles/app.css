@@ -4673,6 +4673,7 @@ input {
   background: var(--ink-850);
 }
 
+.guide-badge .art-tile,
 .guide-badge .result-art-tile {
   width: var(--badge-size);
   height: var(--badge-size);
@@ -4777,6 +4778,9 @@ input {
 
 .result-chip {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 5px;
   padding: 2px 9px 2px 5px;
@@ -5013,6 +5017,99 @@ input {
   }
 }
 
+/* 到着と事業拡大。光は文字の裏に置き、金額と対象は静止時にも残す。 */
+.result-row[data-milestone] {
+  position: relative;
+  isolation: isolate;
+  --tone: var(--gold);
+  background: linear-gradient(110deg, #513c20, #302738 75%);
+  box-shadow: inset 0 0 0 1px #ffc95870;
+}
+
+.result-row[data-milestone='arrival'] .result-chip {
+  background: var(--gold);
+  color: var(--gold-ink);
+  border-color: #ffe598;
+}
+
+.result-row[data-milestone='arrival'] .result-chip :is(strong, .result-chip-label) {
+  color: inherit;
+}
+
+.result-stars {
+  position: absolute;
+  top: 1px;
+  right: 5px;
+  z-index: -1;
+  width: 36px;
+  color: var(--gold);
+  pointer-events: none;
+}
+
+.result-row[data-milestone] .result-kicker {
+  padding-right: 38px;
+}
+
+.result-row[data-milestone='expansion'] .result-tag.is-up {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.result-metrics .result-tag {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-row[data-kind='propertyBought'] .result-note,
+.result-row[data-kind='propertiesSold'] .result-note {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .game-screen[data-motion='full'] {
+    --result-beat: 360ms;
+  }
+
+  .game-screen[data-motion='short'] {
+    --result-beat: 180ms;
+  }
+
+  .result-panel:not(.result-panel--compact) [data-milestone] .result-stars {
+    animation: result-sparkle calc(2 * var(--result-beat)) ease-out both;
+  }
+
+  .result-panel:not(.result-panel--compact) [data-milestone] .result-chip strong,
+  .result-panel:not(.result-panel--compact) :is(.result-metrics, [data-milestone] .is-up),
+  .result-panel:not(.result-panel--compact)
+    :is(.result-row--item, .result-row--property)
+    .art-tile {
+    animation: result-pop var(--result-beat) ease-out both;
+  }
+
+  @keyframes result-sparkle {
+    from {
+      opacity: 0;
+      transform: translate(-14px, 10px) scale(0.4);
+    }
+    45% {
+      transform: scale(1.1);
+    }
+    to {
+      opacity: 0.45;
+    }
+  }
+
+  @keyframes result-pop {
+    from {
+      transform: translateY(4px) scale(0.9);
+    }
+    60% {
+      transform: translateY(-1px) scale(1.04);
+    }
+  }
+}
+
 .result-panel--compact {
   padding: 4px 30px 4px 6px;
   opacity: 0.88;
@@ -5075,23 +5172,77 @@ input {
 }
 
 /* 次の操作中でも直前の受取人・金額、保有者への影響を残す。 */
-.result-panel--compact [data-signal] .result-body {
+.result-panel--compact
+  :is([data-signal], .result-row--goal, .result-row--item, .result-row--property)
+  .result-body {
   flex-wrap: wrap;
   row-gap: 0;
 }
 
-.result-panel--compact [data-signal] .result-chips {
+.result-panel--compact
+  :is([data-signal], .result-row--goal, .result-row--item, .result-row--property)
+  .result-chips,
+.result-panel--compact .result-metrics {
   display: flex;
   margin: 0;
 }
 
-.result-panel--compact [data-signal] .result-chip {
+.result-panel--compact .result-chip {
   padding-block: 0;
   font-size: 0.7rem;
 }
 
 .result-panel--compact [data-signal='held'] .result-tags {
   display: flex;
+}
+
+/* 盤面が狭いときは前の操作で新しい結果を隠さない。 */
+@container (max-width: 480px) {
+  .board-notices:has(.result-panel) {
+    top: 8px;
+  }
+
+  .result-panel--compact,
+  .result-feed:not(:empty) + .turn-banner-layer {
+    display: none;
+  }
+
+  .result-panel {
+    padding: 5px 26px 3px 5px;
+  }
+
+  .result-panel .result-row {
+    gap: 5px;
+    padding: 4px 5px;
+  }
+
+  .result-panel .result-title {
+    font-size: 0.86rem;
+  }
+
+  .result-panel .result-chip {
+    column-gap: 3px;
+    row-gap: 0;
+    padding-inline: 4px;
+    font-size: 0.7rem;
+  }
+
+  /* 売買の当事者はタイトルにも明記している。金額の折り返しを避ける。 */
+  .result-panel:not(.result-panel--compact) .result-row--property .result-chip-name {
+    display: none;
+  }
+
+  .result-panel .result-chip strong {
+    font-size: 0.78rem;
+  }
+
+  .result-panel .result-row--goal .result-chip strong {
+    font-size: 0.94rem;
+  }
+
+  .result-panel .result-row:has(.guide) {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
 }
 
 /* 盤面が低い画面では、補足を1行に詰めて帯を低くする */
@@ -5195,6 +5346,12 @@ input {
 }
 
 /* 目的地に着いた駒は2回跳ねて、金色に光る */
+.game-screen[data-motion='short']
+  :is(.map-piece--celebrate .map-piece-body, .map-highlight-rays, .map-highlight-pulse) {
+  animation-duration: 300ms;
+  animation-iteration-count: 1;
+}
+
 .map-piece--celebrate .map-piece-body {
   filter: drop-shadow(0 0 4px var(--gold)) drop-shadow(0 1.5px 1.5px rgba(10, 16, 34, 0.45));
   animation: piece-cheer 0.6s ease-out 3;

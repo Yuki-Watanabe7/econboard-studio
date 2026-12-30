@@ -104,6 +104,8 @@ describe('結果の行(buildResultRows)', () => {
       'cashEvent',
     ]);
     const [reached, next, maintenance] = rows;
+    expect(reached.milestone).toBe('arrival');
+    expect(next.milestone).toBeUndefined();
     expect(reached.title).toBe('プレイヤー1が温泉郷に到着!');
     expect(reached.amounts).toEqual([
       { playerId: '0', amount: start.currentDestinationReward, label: '報酬' },
@@ -139,6 +141,10 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows.map((r) => r.kind)).toEqual(['propertiesSold', 'cash']);
     expect(rows[0].notes.join('')).toContain(property.name);
     expect(rows[0].amounts[0].amount).toBe(Math.floor(property.price * 0.7));
+    expect(rows[0].metrics).toEqual([
+      '保有 −1件',
+      `総資産 ${formatSignedMoney(rows[0].amounts[0].amount - property.price)}`,
+    ]);
     expect(rows[1].amounts[0].amount).toBe(-amount);
   });
 
@@ -292,7 +298,22 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ kind: 'itemGained', kicker: 'ショップで購入' });
     expect(rows[0].amounts).toEqual([{ playerId: '0', amount: -offer.price, label: '購入' }]);
-    expect(reactionFor(rows[0])).toBeNull();
+    expect(reactionFor(rows[0])?.expression).toBe('happy');
+    expect(rows[0].metrics).toEqual(['所持 +1個']);
+  });
+
+  it('所持上限で入手できなかったときは、入手数・お祝い・代金を付けない', () => {
+    const G = setupState();
+    const [blocked] = buildResultRows(
+      G,
+      [{ ...G.logs[0], detail: { kind: 'itemBlocked', playerId: '0', limit: 5 } }],
+      context,
+      [],
+    );
+    expect(blocked.metrics).toBeUndefined();
+    expect(blocked.milestone).toBeUndefined();
+    expect(blocked.amounts).toEqual([]);
+    expect(reactionFor(blocked)).toBeNull();
   });
 
   it('サイコロ系のアイテムは使ったことだけを示し、出目には触れない(出目はサイコロの演出で見せる)', () => {
@@ -301,6 +322,7 @@ describe('結果の行(buildResultRows)', () => {
     const rolled = ok(handleUseItem(start, '0', dice.instanceId, sampleItems, () => 0.5));
     const [row] = rowsOf(start, rolled);
     expect(row).toMatchObject({ kind: 'itemUsed', title: 'プレイヤー1がダブルダイスを使った' });
+    expect(row.metrics).toEqual(['所持 −1個']);
     expect(row.notes).toEqual(['サイコロを2個振る']);
     expect(JSON.stringify(row)).not.toContain(String(rolled.lastDiceRoll));
 
@@ -547,6 +569,15 @@ describe('結果の帯の進み方(feed)', () => {
     row(12, { kind: 'cashEvent' }),
   ];
 
+  it('単発の入手・使用・購入は短く、相乗効果の内訳と到着報酬は読む時間を残す', () => {
+    for (const kind of ['itemGained', 'itemUsed', 'propertyBought'] as const) {
+      expect(nextDue(push([], [row(1, { kind })], 0))).toBeLessThan(full.holdMs);
+    }
+    const purchase = row(1, { kind: 'propertyBought', tags: [{ text: '成立 +10%' }] });
+    expect(nextDue(push([], [purchase], 0))).toBe(full.holdMs);
+    expect(nextDue(push([], [arrival[0]], 0))).toBe(full.holdMs);
+  });
+
   it('行は1行ずつ見せ、すべて見せたらしばらくして閉じる', () => {
     let panels = push([], arrival, 0);
     expect(panels[0].shown).toBe(1);
@@ -628,6 +659,8 @@ describe('結果の帯と関連する表示', () => {
         onOpenLog: () => {},
       }),
     );
+    expect(html).toContain('data-milestone="arrival"');
+    expect(html).toContain('すべて表示');
     expect(html).toContain('目的地到着');
     expect(html).toContain('data-guide="conductor"');
     expect(html).toContain('data-expression="happy"');

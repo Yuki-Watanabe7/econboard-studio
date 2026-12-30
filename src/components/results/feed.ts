@@ -78,6 +78,12 @@ export function pushPanel(
 ): FeedPanel[] {
   if (entry.rows.length === 0) return panels;
   const shown = timing.staggerMs > 0 ? 1 : entry.rows.length;
+  // 単発の入手・使用・通常購入は短く。複数の結果や相乗効果の内訳には読む時間を残す。
+  const [first] = entry.rows;
+  const brief =
+    entry.rows.length === 1 &&
+    first.tags.length === 0 &&
+    (first.kind === 'itemGained' || first.kind === 'itemUsed' || first.kind === 'propertyBought');
   const panel: FeedPanel = {
     key: String(entry.rows[0].logId),
     rows: entry.rows,
@@ -85,7 +91,7 @@ export function pushPanel(
     dueAt:
       shown < entry.rows.length
         ? now + timing.staggerMs
-        : now + holdDuration(entry.rows.length, timing),
+        : now + (brief ? timing.holdMs * 0.75 : holdDuration(entry.rows.length, timing)),
     changes: entry.changes,
     lastLogId: entry.lastLogId,
   };

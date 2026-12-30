@@ -201,14 +201,34 @@ describe('結果の帯', () => {
     G = updatePlayer(G, '1', (p) => ({ ...p, currentStationId: 'university' }));
     G = { ...G, currentPlayerId: '1', turnStage: 'arrived' };
     const after = ok(buyProperty(G, '1', BOOKSTORE));
-    const rows = buildResultRows(
-      after,
-      newLogs(G, after),
-      { items: sampleItems, economicEvents: sampleEvents, cashEvents: sampleCashEvents },
-      diffBalances(G, after),
-    );
+    const context = {
+      items: sampleItems,
+      economicEvents: sampleEvents,
+      cashEvents: sampleCashEvents,
+    };
+    const logs = newLogs(G, after);
+    const changes = diffBalances(G, after);
+    const rows = buildResultRows(after, logs, context, changes);
     expect(rows).toHaveLength(1);
     expect(rows[0].kind).toBe('propertyBought');
+    expect(rows[0].milestone).toBe('expansion');
+    expect(rows[0].metrics).toEqual(['保有 +1件', '総資産 0G']);
+    expect(rows[0].amounts[0].amount).toBe(after.players[1].cash - G.players[1].cash);
+    // 他人だけの上昇、購入者の加算が停止中のときは購入者を祝わない。
+    for (const playerId of ['0', '1']) {
+      const partial = logs.map((log) => {
+        const detail = log.detail;
+        if (detail?.kind !== 'synergy') return log;
+        const changes = detail.changes.map((c) => ({
+          ...c,
+          playerId,
+          suspended: playerId === '1',
+        }));
+        return { ...log, detail: { ...detail, changes } };
+      });
+      const [purchase] = buildResultRows(after, partial, context, changes);
+      expect(purchase.milestone).toBeUndefined();
+    }
     expect(rows[0].tags).toEqual([
       { text: 'プレイヤー1の商圏「ミッドタウン」不成立', trend: 'down' },
       { text: 'プレイヤー2の商圏「ミッドタウン」+10% → +20%', trend: 'up' },
