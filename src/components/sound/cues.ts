@@ -73,6 +73,14 @@ export interface SoundFrame {
   panel?: FeedPanel;
 }
 
+/** 最終決算の途中では勝者を先に知らせない。「結果を見る」で帯を閉じた場合も発表済み。 */
+export function musicScene({ shown, panel }: Pick<SoundFrame, 'shown' | 'panel'>) {
+  const pending = panel?.rows.slice(panel.shown).some((row) => row.kind === 'gameOver');
+  return shown.gameOver && !pending ? 'skyline' : 'city';
+}
+
+export type MusicScene = ReturnType<typeof musicScene>;
+
 /** 演出の進み具合は画面から受け取る。音のためのタイマーや移動の再実行は不要。 */
 export function motionCue(before: SoundFrame, now: SoundFrame): Effect | 'stop' | null {
   if (now.shown.diceRollCount > before.shown.diceRollCount) return now.rolling ? 'roll' : 'land';
