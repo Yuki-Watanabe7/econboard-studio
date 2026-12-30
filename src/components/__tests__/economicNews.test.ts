@@ -10,6 +10,7 @@ import type { GameState } from '../../game/types';
 import { giveProperty } from '../../game/__tests__/testUtils';
 import { StationProperties } from '../assets/StationProperties';
 import { buildResultRows } from '../results/results';
+import { reactionFor } from '../results/reaction';
 import { EconomicNews } from '../EconomicNews';
 
 function render(state: GameState) {
@@ -35,6 +36,7 @@ describe('経済ニュースの表示', () => {
         );
         expect(rest).toEqual([]);
         expect(pending.art).toMatchObject({ signal: 'pending' });
+        expect(reactionFor(pending)).toEqual({ guide: 'reporter', expression: 'curious' });
         expect(pending.holdings).toEqual([]);
         expect(pending.tags.some((t) => t.text.includes('実現時のみ'))).toBe(true);
         expect(pending.tags.every((t) => !t.trend)).toBe(true);
@@ -46,6 +48,7 @@ describe('経済ニュースの表示', () => {
           expect(result.art).toMatchObject({ signal: 'miss' });
         }
         expect(result.holdings).toEqual([]);
+        expect(reactionFor(result)?.expression).toBe('calm');
         expect(result.tags.length > 0).toBe(random === 0);
         expect(result.title).not.toContain('変更済み');
       }
