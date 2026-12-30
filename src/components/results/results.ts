@@ -85,6 +85,10 @@ export interface ResultRow {
   /** 補足(説明・内訳) */
   notes: string[];
   tags: ResultTag[];
+  /** 件数・総資産など、現金の合計に含めない変化 */
+  metrics?: string[];
+  /** 目的地到着と、停止中でない相乗効果の段階上昇を強調する */
+  milestone?: 'arrival' | 'expansion';
   amounts: ResultAmount[];
   holdings: ResultHolding[];
   /** 盤面で強調する駅(目的地の到着駅・次の目的地) */
@@ -302,6 +306,7 @@ export function buildResultRows(
       case 'destinationReached': {
         push(
           baseRow(log, detail.kind, {
+            milestone: 'arrival',
             tone: 'goal',
             art: { type: 'icon', icon: 'flag' },
             kicker: '目的地到着',
@@ -494,6 +499,7 @@ export function buildResultRows(
             kicker: detail.source === 'shop' ? 'ショップで購入' : 'アイテム入手',
             title: `${name(detail.playerId)}が${definition?.name ?? detail.itemId}を手に入れた`,
             notes: definition ? [itemEffectNote(definition)] : [],
+            metrics: ['所持 +1個'],
             playerId: detail.playerId,
           }),
         );
@@ -535,6 +541,7 @@ export function buildResultRows(
               detail.cash !== undefined
                 ? [{ playerId: detail.playerId, amount: detail.cash, label: '受け取り' }]
                 : [],
+            metrics: ['所持 −1個'],
             playerId: detail.playerId,
           }),
         );
@@ -542,17 +549,21 @@ export function buildResultRows(
       }
       case 'propertiesSold': {
         const { playerId, proceeds, propertyIds, emergency } = detail;
+        // 緊急売却の後の請求は別の行。売却分だけの総資産差を手取りと評価額から示す。
+        const sold = propertyIds.map((id) => appraiseProperty(after, id));
+        const metrics = [`保有 −${propertyIds.length}件`];
+        if (sold.every((a) => a !== null)) {
+          const value = sold.reduce((sum, a) => sum + a.value, 0);
+          metrics.push(`総資産 ${formatSignedMoney(proceeds - value)}`);
+        }
         push(
           baseRow(log, detail.kind, {
             tone: 'property',
             art: { type: 'icon', icon: 'building' },
             kicker: emergency ? '緊急売却' : '物件売却',
             title: `${name(playerId)}が物件${propertyIds.length}件を売却`,
-            notes: [
-              propertyIds
-                .map((id) => after.properties.find((p) => p.id === id)?.name ?? id)
-                .join('、'),
-            ],
+            notes: [sold.map((a, i) => a?.property.name ?? propertyIds[i]).join('、')],
+            metrics,
             amounts: [{ playerId, amount: proceeds, label: '手取り' }],
             playerId,
           }),
@@ -562,21 +573,22 @@ export function buildResultRows(
       case 'propertyBought': {
         const appraisal = appraiseProperty(after, detail.propertyId);
         const property = appraisal?.property;
-        const owned = after.players.find((p) => p.id === detail.playerId)?.ownedPropertyIds.length;
         const notes: string[] = [];
         if (appraisal) {
           const { station, property } = appraisal;
           notes.push(
-            `${station.name}・${categoryStyle(property.category).label} / 3月末までの見込み ${formatMoney(appraisal.forecast)}`,
+            `${station.name}・${categoryStyle(property.category).label} / 3月末までの予想収益 ${formatMoney(appraisal.forecast)}`,
           );
         }
-        if (owned !== undefined) notes.push(`保有物件 ${owned}件`);
         push(
           baseRow(log, detail.kind, {
             tone: 'property',
             art: property
               ? { type: 'category', category: property.category }
               : { type: 'icon', icon: 'building' },
+            metrics: appraisal
+              ? ['保有 +1件', `総資産 ${formatSignedMoney(appraisal.value - detail.price)}`]
+              : ['保有 +1件'],
             kicker: '物件購入',
             title: `${name(detail.playerId)}が${property?.name ?? detail.propertyId}を購入`,
             notes,
@@ -707,6 +719,18 @@ export function buildResultRows(
             last.kind === 'bankrupt')
         ) {
           last.tags.push(...tags);
+          if (
+            (last.kind === 'propertyBought' || last.kind === 'trade') &&
+            detail.changes.some(
+              (change) =>
+                (last.kind === 'trade' || change.playerId === last.playerId) &&
+                change.after > change.before &&
+                !change.suspended,
+            )
+          ) {
+            last.milestone = 'expansion';
+            last.kicker += '・相乗効果アップ';
+          }
         } else {
           push(
             baseRow(log, detail.kind, {

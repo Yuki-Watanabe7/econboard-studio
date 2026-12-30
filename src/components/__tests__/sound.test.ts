@@ -58,6 +58,10 @@ describe('結果の帯と効果音', () => {
     const next = panel(row(4, { kind: 'propertyBought' }));
     expect(resultCue(first, next)).toBe('purchase');
     expect(resultCue(next, all)).toBeNull();
+    const bonus = panel(row(5, { kind: 'propertyBought', milestone: 'expansion' }));
+    expect(resultCue(next, bonus)).toBe('reward');
+    expect(resultCue(bonus, bonus)).toBeNull();
+    expect(resultCue(bonus, panel(row(6, { kind: 'propertiesSold' })))).toBe('purchase');
   });
 
   it('優勝の発表で1回だけ鳴らし、決算・破産と一括表示しても優勝を優先する', () => {
