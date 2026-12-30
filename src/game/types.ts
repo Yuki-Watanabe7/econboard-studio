@@ -296,6 +296,11 @@ export type GameLogType =
  * 金額はすべてそのとき実際に動いた額(G)。追加したら components/results/ の表示も併せて更新する。
  */
 export type GameLogDetail =
+  /** 発表時の判定月と外れた結果を履歴にも残す。実現は economicEvent にだけ記録する。 */
+  | { kind: 'forecast'; eventId: EconomicEventId; due: { year: number; month: number } }
+  | { kind: 'forecastMissed'; eventId: EconomicEventId }
+  | { kind: 'forecastSkipped' }
+  | { kind: 'economicEventSkipped' }
   /** 目的地に到着して報酬を得た */
   | { kind: 'destinationReached'; playerId: PlayerId; stationId: StationId; reward: number }
   /** 目的地が替わった(到着後の次の目的地の抽選) */
@@ -309,7 +314,13 @@ export type GameLogDetail =
       forecastResult?: 'early' | 'realized';
       eventId: EconomicEventId;
       expiresAfter: { year: number; month: number } | null;
-      impacts: { playerId: PlayerId; propertyCount: number; netWorthChange: number }[];
+      impacts: {
+        playerId: PlayerId;
+        propertyCount: number;
+        netWorthChange: number;
+        /** 発生時にこの人の物件にかかった収益率の方向。入金額とは別に記録する。 */
+        yieldTrend?: 'up' | 'down' | 'mixed';
+      }[];
     }
   /**
    * 所持金イベントが発生した(現金の増減は続く 'cash' に記録される)。
@@ -322,6 +333,7 @@ export type GameLogDetail =
       propertyCount?: number;
       netWorth?: number;
     }
+  | { kind: 'paymentHeld'; playerId: PlayerId; amount: number }
   /** 現金が増減した(amount は正で収入、負で支払い。unpaid は支払えなかった額) */
   | { kind: 'cash'; playerId: PlayerId; amount: number; unpaid?: number }
   /** アイテムを入手した(アイテムマス・ショップ。ショップの支払いは直前の 'cash') */

@@ -166,6 +166,9 @@ export function GameBoard({
     () => (logLimit === null ? shown.logs : shown.logs.filter((log) => log.id <= logLimit)),
     [shown.logs, logLimit],
   );
+  // 決算などに続く発表を、経済タブや予兆の印で先に明かさない。
+  const pendingNews =
+    logLimit !== null && shown.logs.some((e) => e.id > logLimit && e.type === 'economy');
   const highlights = useMemo(() => feedHighlights(feed.panels), [feed.panels]);
 
   const currentPlayer = shown.players.find((p) => p.id === currentPlayerId);
@@ -335,7 +338,7 @@ export function GameBoard({
   } else if (atShop) {
     badges.items = { text: '店', alert: canShop };
   }
-  if (shown.economicState.forecast && !shown.gameOver) {
+  if (!pendingNews && shown.economicState.forecast && !shown.gameOver) {
     badges.news = { text: '予兆', alert: true };
   }
   if (tradeActions.pending) badges.trade = { text: '!', alert: true };
@@ -543,8 +546,13 @@ export function GameBoard({
                 onReject={(offerId) => act(() => moves.rejectTradeOffer(offerId))}
               />
             ))}
-          {sideTab === 'news' && <EconomicNews state={shown} logs={shownLogs} />}
-          {sideTab === 'log' && <GameLog logs={shownLogs} />}
+          {sideTab === 'news' &&
+            (pendingNews ? (
+              <p className="muted">結果の帯で順に発表しています。</p>
+            ) : (
+              <EconomicNews state={shown} logs={shownLogs} />
+            ))}
+          {sideTab === 'log' && <GameLog state={shown} logs={shownLogs} />}
         </SidePanel>
       </div>
 

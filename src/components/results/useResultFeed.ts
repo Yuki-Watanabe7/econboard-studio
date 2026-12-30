@@ -30,7 +30,7 @@ function lastLogId(state: GameState): number {
 /**
  * 画面に見せている状態(shown)の変化から、操作の結果の帯を作って順に見せる。
  * shown は移動の演出の間は移動前の状態のままなので、到着の結果は駒が着いてから出る。
- * - 画面を開いた時点のログからは帯を作らない(再表示・もう一度遊ぶで前の結果を出し直さない)
+ * - 初回はゲーム開始直後の予兆だけを表示する
  * - 一度帯にしたログは二度と帯にしない(同じ結果を繰り返し見せない)
  * - 帯は操作を妨げない。閉じても、時間が来て消えても、ゲームの進行には影響しない
  */
@@ -41,7 +41,12 @@ export function useResultFeed(
 ): ResultFeed {
   const [prev, setPrev] = useState(shown);
   const [seenLogId, setSeenLogId] = useState(() => lastLogId(shown));
-  const [panels, setPanels] = useState<FeedPanel[]>([]);
+  const [panels, setPanels] = useState<FeedPanel[]>(() => {
+    const opening = shown.logs.at(-1);
+    if (shown.turnNumber !== 1 || opening?.detail?.kind !== 'forecast') return [];
+    const rows = buildResultRows(shown, [opening], context, []);
+    return pushPanel([], { rows, changes: [], lastLogId: opening.id }, performance.now(), timing);
+  });
   const [paused, setPausedState] = useState(false);
 
   let current = panels;

@@ -207,20 +207,36 @@ export function applyEconomicEvent(state: GameState, event: EconomicEvent): Rule
 
   const impacts: Extract<GameLogDetail, { kind: 'economicEvent' }>['impacts'] = [];
   for (const player of state.players) {
-    const propertyCount = player.ownedPropertyIds.filter((propertyId) => {
+    let propertyCount = 0;
+    let yieldTrend: 'up' | 'down' | 'mixed' | undefined;
+    for (const propertyId of player.ownedPropertyIds) {
       const property = state.properties.find((p) => p.id === propertyId);
       const station = property && findStation(state, property.stationId);
-      return (
-        !!property &&
-        !!station &&
-        effectsForProperty(event, station.regionId, property.category).length > 0
+      if (!property || !station) continue;
+      const effects = effectsForProperty(event, station.regionId, property.category);
+      if (!effects.length) continue;
+      propertyCount++;
+      // 同一物件に地域と業種が重なる場合も、実際の合成倍率の向きで数える。
+      const beforeYield = getYieldMultiplier(
+        state.economicState,
+        station.regionId,
+        property.category,
       );
-    }).length;
+      const afterYield = getYieldMultiplier(
+        next.economicState,
+        station.regionId,
+        property.category,
+      );
+      if (beforeYield === afterYield) continue;
+      const trend = afterYield > beforeYield ? 'up' : 'down';
+      yieldTrend = yieldTrend && yieldTrend !== trend ? 'mixed' : trend;
+    }
     if (propertyCount === 0) continue;
     const after = next.players.find((p) => p.id === player.id);
     impacts.push({
       playerId: player.id,
       propertyCount,
+      ...(yieldTrend ? { yieldTrend } : {}),
       netWorthChange:
         (after ? calculateNetWorth(next, after) : 0) - calculateNetWorth(state, player),
     });

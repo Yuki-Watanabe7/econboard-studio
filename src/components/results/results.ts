@@ -1,3 +1,4 @@
+import { REALIZATION_CHANCE } from '../../game/rules/news';
 import { appraiseProperty } from '../../game/rules/holdings';
 import type {
   CashEvent,
@@ -38,7 +39,18 @@ export type ResultTone =
   | 'settlement'
   | 'info';
 
+/** 同じ出来事を絵柄・動き・今後の音やキャラクターで共有するための確定済みの表示情報。 */
+export type EventSignal = 'up' | 'down' | 'mixed' | 'flat' | 'pending' | 'miss' | 'held';
+
+export function economicSignal(tags: ResultTag[]): 'up' | 'down' | 'mixed' | 'flat' {
+  const up = tags.some((t) => t.trend === 'up');
+  const down = tags.some((t) => t.trend === 'down');
+  if (up && down) return 'mixed';
+  return up ? 'up' : down ? 'down' : 'flat';
+}
+
 export type ResultArt =
+  | { type: 'event'; subject: 'cash' | 'market'; signal: EventSignal; major?: boolean }
   | { type: 'icon'; icon: IconName }
   | { type: 'item'; definition: ItemDefinition }
   | { type: 'category'; category: string }
@@ -59,11 +71,7 @@ export interface ResultTag {
 }
 
 /** 経済イベントで対象の物件を持っていたプレイヤーごとの影響 */
-export interface ResultHolding {
-  playerId: PlayerId;
-  propertyCount: number;
-  netWorthChange: number;
-}
+type ResultHolding = Extract<GameLogDetail, { kind: 'economicEvent' }>['impacts'][number];
 
 export interface ResultRow {
   /** 元のログの ID(行の見分け・表示済みの範囲に使う) */
@@ -243,6 +251,14 @@ function cashRow(log: GameLogEntry, playerId: PlayerId, amounts: ResultAmount[])
   });
 }
 
+// 売却後の決済など、別の操作の現金はまとめない。帯と履歴で同じ境界を使う。
+export function isCashEventSettlement(logs: GameLogEntry[], index: number) {
+  const kind = logs[index]?.detail?.kind;
+  return (
+    (kind === 'cash' || kind === 'paymentHeld') && logs[index - 1]?.detail?.kind === 'cashEvent'
+  );
+}
+
 /**
  * 1回の操作で増えたログから、結果の行を組み立てる。
  * - 所持金イベントは、続く現金の動き('cash')をその行の金額にまとめる(受け取るのが別のプレイヤーでも同じ行)
@@ -278,7 +294,7 @@ export function buildResultRows(
     rows.push(row);
   };
 
-  for (const log of logs) {
+  for (const [index, log] of logs.entries()) {
     const detail = log.detail;
     if (!detail) continue;
     const last = rows[rows.length - 1];
@@ -315,21 +331,82 @@ export function buildResultRows(
         );
         break;
       }
-      case 'economicEvent': {
+      case 'economicEventSkipped':
+      case 'forecastSkipped':
+        push(
+          baseRow(log, detail.kind, {
+            tone: 'info',
+            art: { type: 'event', subject: 'market', signal: 'flat' },
+            kicker: '経済ニュース',
+            title: detail.kind === 'forecastSkipped' ? '今期の新しい予兆なし' : '追加の効果なし',
+            notes: ['対象の出来事はすべて発生中'],
+          }),
+        );
+        break;
+      case 'forecastMissed':
+      case 'forecast': {
         const event = context.economicEvents.find((e) => e.id === detail.eventId);
+        if (detail.kind === 'forecastMissed') {
+          push(
+            baseRow(log, detail.kind, {
+              tone: 'info',
+              art: { type: 'event', subject: 'market', signal: 'miss' },
+              kicker: '予兆外れ · 影響なし',
+              title: `「${event?.name ?? detail.eventId}」は発生せず`,
+              notes: ['この予兆による物件への影響なし'],
+            }),
+          );
+          break;
+        }
+        const { due } = detail;
+        const tags = event ? effectTags(event.effects, after) : [];
+        if (event) {
+          tags.push({
+            text: event.durationMonths === null ? '期限なし' : `${event.durationMonths}か月間`,
+          });
+        }
         push(
           baseRow(log, detail.kind, {
             tone: 'news',
-            art: { type: 'icon', icon: 'news' },
-            kicker:
-              detail.forecastResult === 'early'
-                ? '予兆が早期に実現'
-                : detail.forecastResult
-                  ? '予兆が実現'
-                  : '経済ニュース',
-            title: event?.name ?? log.message,
+            art: { type: 'event', subject: 'market', signal: 'pending' },
+            kicker: `予兆 · 未確定 · ${due.year}年目${due.month}月に判定`,
+            title: event?.name ?? detail.eventId,
+            tags: tags.map(({ text }) => ({ text: `実現時のみ ${text}` })),
+            notes: [
+              event?.forecastHeadline ?? detail.eventId,
+              `判定時の実現率 ${REALIZATION_CHANCE * 100}%。現在の資産・収益への影響なし。`,
+            ],
+          }),
+        );
+        break;
+      }
+      case 'economicEvent': {
+        const event = context.economicEvents.find((e) => e.id === detail.eventId);
+        const tags = event ? economicTags(after, event, detail.expiresAfter) : [];
+        const signal = economicSignal(tags);
+        const label = { up: '上昇', down: '下落', mixed: '上昇・下落', flat: '変動なし' } as const;
+        const headline =
+          detail.forecastResult === 'early'
+            ? '予兆が早期に実現'
+            : detail.forecastResult
+              ? '予兆が実現'
+              : '経済ニュース · 発生';
+        push(
+          baseRow(log, detail.kind, {
+            tone: 'news',
+            art: {
+              type: 'event',
+              subject: 'market',
+              signal,
+              major:
+                !!detail.forecastResult ||
+                signal === 'mixed' ||
+                detail.impacts.some((h) => h.netWorthChange !== 0),
+            },
+            kicker: `${headline} · ${label[signal]}`,
+            title: event?.name ?? detail.eventId,
             notes: event ? [event.description] : [],
-            tags: event ? economicTags(after, event, detail.expiresAfter) : [],
+            tags,
             holdings: detail.impacts.map((impact) => ({ ...impact })),
           }),
         );
@@ -339,6 +416,7 @@ export function buildResultRows(
         break;
       }
       case 'cashEvent': {
+        flushPendingCash();
         const event = context.cashEvents.find((e) => e.id === detail.eventId);
         const notes = event ? [event.description] : [];
         const effect = event?.effect;
@@ -353,14 +431,24 @@ export function buildResultRows(
         }
         push(
           baseRow(log, detail.kind, {
-            tone: effect && effect.type.startsWith('income') ? 'gain' : 'loss',
-            art: { type: 'icon', icon: 'coin' },
+            tone: 'info',
+            art: { type: 'event', subject: 'cash', signal: 'flat' },
             kicker: '所持金イベント',
-            title: event?.name ?? log.message,
+            title: event?.name ?? detail.eventId,
             notes,
             playerId: detail.playerId,
           }),
         );
+        break;
+      }
+      case 'paymentHeld': {
+        if (last?.kind === 'cashEvent' && isCashEventSettlement(logs, index)) {
+          last.art = { type: 'event', subject: 'cash', signal: 'held', major: true };
+          last.kicker = '支払い保留 · 引き落とし前';
+          last.tags.push({
+            text: `${name(detail.playerId)}の請求額 ${formatMoney(detail.amount)}`,
+          });
+        }
         break;
       }
       case 'cash': {
@@ -370,12 +458,24 @@ export function buildResultRows(
           amount: detail.amount,
           label: detail.amount > 0 ? '収入' : '支払い',
         };
-        if (last?.kind === 'cashEvent' && !pendingCash) {
+        if (last?.kind === 'cashEvent' && isCashEventSettlement(logs, index)) {
+          const signal = detail.amount > 0 ? 'up' : detail.amount < 0 ? 'down' : 'flat';
+          const cashLabel = { up: '所持金増加', down: '所持金減少', flat: '所持金の変化なし' };
+          last.art = {
+            type: 'event',
+            subject: 'cash',
+            signal: detail.unpaid ? 'down' : signal,
+            major: !!detail.unpaid,
+          };
+          last.tone = signal === 'up' ? 'gain' : signal === 'down' ? 'loss' : 'info';
+          last.kicker = detail.unpaid ? '支払い不足' : cashLabel[signal];
           last.amounts.push(amount);
           if (detail.amount > 0 && detail.playerId !== last.playerId) {
             last.notes.push(`現金が最も少ない${name(detail.playerId)}が受け取った`);
           }
+          last.playerId = detail.playerId;
           if (detail.unpaid) {
+            last.tags.push({ text: `未払い ${formatMoney(detail.unpaid)}` });
             last.tone = 'bankrupt';
             last.notes.push(`${formatMoney(detail.unpaid)} が足りず、支払いきれなかった`);
           }

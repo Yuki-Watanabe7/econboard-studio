@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { Player } from '../../game/types';
+import { EventArt } from '../art/EventArt';
 import { CategoryTile } from '../art/CategoryArt';
 import { ItemTile } from '../art/ItemArt';
 import { PlayerPieceIcon } from '../art/PlayerPiece';
@@ -19,6 +20,8 @@ interface ResultFeedProps {
 
 function RowArt({ art }: { art: ResultArt }) {
   switch (art.type) {
+    case 'event':
+      return <EventArt subject={art.subject} signal={art.signal} />;
     case 'item':
       return <ItemTile definition={art.definition} size={40} />;
     case 'category':
@@ -59,21 +62,42 @@ function PlayerChip({
   );
 }
 
-function Row({ row, names }: { row: ResultRow; names: Map<string, string> }) {
+export function ResultCard({
+  row,
+  names,
+  history = false,
+}: {
+  row: ResultRow;
+  names: Map<string, string>;
+  history?: boolean;
+}) {
   const name = (id: string) => names.get(id) ?? id;
   return (
-    <li className={`result-row result-row--${row.tone}`} data-kind={row.kind}>
+    <div
+      className={`result-row result-row--${row.tone}`}
+      data-kind={row.kind}
+      data-signal={row.art.type === 'event' ? row.art.signal : undefined}
+      data-major={row.art.type === 'event' && row.art.major ? 'true' : undefined}
+    >
       <span className="result-art">
         <RowArt art={row.art} />
       </span>
       <div className="result-body">
-        <span className="result-kicker">{row.kicker}</span>
-        <strong className="result-title">{row.title}</strong>
-        {row.notes.map((note, i) => (
-          <p key={i} className="result-note">
-            {note}
-          </p>
-        ))}
+        {!history && (
+          <>
+            <span className="result-kicker">{row.kicker}</span>
+            <strong className="result-title">{row.title}</strong>
+          </>
+        )}
+        {(history || row.art.type !== 'event') &&
+          row.notes.map((note, i) => (
+            <p key={i} className="result-note">
+              {note}
+            </p>
+          ))}
+        {!history && row.kind === 'economicEvent' && !row.holdings.length && (
+          <span className="result-chip-label">対象物件の保有者なし</span>
+        )}
         {row.tags.length > 0 && (
           <ul className="result-tags" aria-label="効果">
             {row.tags.map((tag, i) => (
@@ -96,19 +120,24 @@ function Row({ row, names }: { row: ResultRow; names: Map<string, string> }) {
             {row.holdings.map((h) => (
               <PlayerChip key={`h${h.playerId}`} playerId={h.playerId} name={name(h.playerId)}>
                 <span className="result-chip-label">物件{h.propertyCount}件</span>
-                {h.netWorthChange !== 0 ? (
+                {h.netWorthChange !== 0 && (
                   <strong className={h.netWorthChange > 0 ? 'is-gain' : 'is-loss'}>
                     総資産 {formatSignedMoney(h.netWorthChange)}
                   </strong>
-                ) : (
-                  <span className="result-chip-label">今月末の収益に反映</span>
                 )}
+                {h.yieldTrend && (
+                  <span>
+                    月末の収益率
+                    {h.yieldTrend === 'up' ? '上昇' : h.yieldTrend === 'down' ? '低下' : 'に増減'}
+                  </span>
+                )}
+                {!h.yieldTrend && h.netWorthChange === 0 && <span>総資産の変化なし</span>}
               </PlayerChip>
             ))}
           </ul>
         )}
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -138,7 +167,7 @@ export function ResultFeed({
       {panels.map((panel, index) => {
         const rows = visibleRows(panel);
         const rest = panel.rows.length - rows.length;
-        // 新しい結果が来たら、前の帯は見出しだけの小さな表示にする(盤面を覆いすぎない)
+        // 新しい結果が来たら、前の帯は金額と対象を残して小さくする(盤面を覆いすぎない)
         const compact = index < panels.length - 1;
         return (
           <section
@@ -148,7 +177,9 @@ export function ResultFeed({
           >
             <ol className="result-rows">
               {rows.map((row) => (
-                <Row key={row.logId} row={row} names={names} />
+                <li key={row.logId}>
+                  <ResultCard row={row} names={names} />
+                </li>
               ))}
             </ol>
             <button
