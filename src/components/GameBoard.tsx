@@ -33,6 +33,8 @@ import { feedHighlights, feedTiming, heldDestination, revealedLogLimit } from '.
 import { ResultFeed } from './results/ResultFeed';
 import { useResultFeed } from './results/useResultFeed';
 import { ShopPanel } from './ShopPanel';
+import { SoundControl } from './sound/SoundControl';
+import { useBoardSound } from './sound/useBoardSound';
 import { SidePanel, type SideTab } from './SidePanel';
 import { TradePanel } from './TradePanel';
 import { getScenarioAppearance } from './scenery';
@@ -236,6 +238,14 @@ export function GameBoard({
         : null,
     [choosing, fromStationId, G.lastDiceRoll, G.map, stepCost],
   );
+  const sound = useBoardSound({
+    shown,
+    rolling: dice.rolling,
+    travel,
+    step: travelState.step,
+    selected: selectedStationId,
+    panel: latestPanel,
+  });
   const previewTarget = hoveredCandidate ?? selectedCandidate;
   const previewPath = previewTarget ? (movePaths?.get(previewTarget) ?? null) : null;
   const routePreview = useMemo(
@@ -385,6 +395,7 @@ export function GameBoard({
         debugOpen={debugOpen}
         motionLevel={motionLevel}
         onMotionChange={setMotionLevel}
+        soundControl={<SoundControl {...sound} />}
         onExit={exitToSetup}
       />
 
