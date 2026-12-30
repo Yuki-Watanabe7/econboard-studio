@@ -40,6 +40,7 @@ import {
   type FeedPanel,
 } from '../results/feed';
 import { MapHighlight } from '../results/MapHighlight';
+import { reactionFor } from '../results/reaction';
 import { ResultFeed } from '../results/ResultFeed';
 import {
   buildResultRows,
@@ -117,6 +118,11 @@ describe('結果の行(buildResultRows)', () => {
     expect(maintenance.tone).toBe('loss');
     expect(maintenance.notes).toContain('保有物件2件 × 300G');
     expect(maintenance.amounts).toEqual([{ playerId: '0', amount: -600, label: '支払い' }]);
+    expect(rows.map(reactionFor)).toEqual([
+      { guide: 'conductor', expression: 'happy' },
+      null,
+      { guide: 'conductor', expression: 'sad' },
+    ]);
     // 行の金額の合計 = 実際の現金の変化
     expect(totals(rows).get('0')).toBe(after.players[0].cash - start.players[0].cash);
     expect(rows.map((r) => r.logId)).toEqual([...rows.map((r) => r.logId)].sort((a, b) => a - b));
@@ -155,6 +161,7 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows[0].amounts).toEqual([{ playerId: '0', amount: -0, label: '支払い' }]);
     expect(formatSignedMoney(-0)).toBe('0G');
     expect(rows[0].art).toMatchObject({ signal: 'flat' });
+    expect(reactionFor(rows[0])?.expression).toBe('calm');
   });
 
   it('補助金は現金が最も少ないプレイヤーが受け取り、そのことを同じ行に示す', () => {
@@ -164,6 +171,7 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows[0].tone).toBe('gain');
     expect(rows[0].playerId).toBe('1');
     expect(rows[0].art).toMatchObject({ signal: 'up' });
+    expect(reactionFor(rows[0])).toEqual({ guide: 'conductor', expression: 'happy' });
     expect(rows[0].amounts).toEqual([{ playerId: '1', amount: 1500, label: '収入' }]);
     expect(rows[0].notes).toContain('現金が最も少ないプレイヤー2が受け取った');
   });
@@ -173,14 +181,18 @@ describe('結果の行(buildResultRows)', () => {
     const held = ok(applyCashEvent(start, '0', cashEvent('cash-local-tax')));
     const [row] = rowsOf(start, held);
     expect(row.art).toMatchObject({ signal: 'held' });
+    expect(reactionFor(row)?.expression).toBe('worried');
     expect(row.amounts).toEqual([]);
     expect(row.tags[0].text).toContain('1,000G');
     const paid = ok(
       sellProperties(held, '0', ['prop-central-department'], held.pendingPayment!.id),
     );
-    expect(rowsOf(held, paid).map((r) => r.kind)).toEqual(['propertiesSold', 'cash']);
+    const payment = rowsOf(held, paid);
+    expect(payment.map((r) => r.kind)).toEqual(['propertiesSold', 'cash']);
+    expect(payment.map((r) => reactionFor(r)?.expression)).toEqual([undefined, 'sad']);
     const history = renderToStaticMarkup(createElement(GameLog, { state: paid, logs: paid.logs }));
     expect(history.match(/data-kind="cashEvent"/g)).toHaveLength(1);
+    expect(history).not.toContain('data-guide');
     expect(history).toContain('請求額');
   });
 
@@ -216,11 +228,13 @@ describe('結果の行(buildResultRows)', () => {
       { text: '1年目9月まで(6ヶ月)' },
     ]);
     expect(rows[0].holdings).toEqual([{ playerId: '1', propertyCount: 1, netWorthChange: -1200 }]);
+    expect(reactionFor(rows[0])).toEqual({ guide: 'reporter', expression: 'sad' });
 
     const boom = sampleEvents.find((e) => e.id === 'ev-bayside-boom')!;
     const nobody = rowsOf(start, ok(applyEconomicEvent(start, boom)));
     expect(nobody[0].tags[0]).toEqual({ text: 'ベイサイドの収益 +50%', trend: 'up' });
     expect(nobody[0].notes).toContain('対象の物件を持っているプレイヤーはいない');
+    expect(reactionFor(nobody[0])?.expression).toBe('calm');
   });
 
   it('複数の効果の上昇と下落を分け、履歴には発生時の保有者だけを示す', () => {
@@ -234,6 +248,7 @@ describe('結果の行(buildResultRows)', () => {
     const after = ok(applyEconomicEvent(start, event));
     const [row] = rowsOf(start, after, { ...context, economicEvents: [event] });
     expect(row.art).toMatchObject({ signal: 'mixed', major: true });
+    expect(reactionFor(row)?.expression).toBe('surprised');
     expect(row.holdings).toEqual([{ playerId: '1', propertyCount: 1, netWorthChange: -1200 }]);
     const changed = {
       ...after,
@@ -277,6 +292,7 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ kind: 'itemGained', kicker: 'ショップで購入' });
     expect(rows[0].amounts).toEqual([{ playerId: '0', amount: -offer.price, label: '購入' }]);
+    expect(reactionFor(rows[0])).toBeNull();
   });
 
   it('サイコロ系のアイテムは使ったことだけを示し、出目には触れない(出目はサイコロの演出で見せる)', () => {
@@ -337,6 +353,7 @@ describe('結果の行(buildResultRows)', () => {
     expect(rows.map((r) => r.kind)).toEqual(['propertyIncome', 'forecast']);
     expect(rows[1].art).toMatchObject({ signal: 'pending' });
     expect(rows[0].kicker).toBe('1年目3月末の決算');
+    expect(reactionFor(rows[0])).toEqual({ guide: 'reporter', expression: 'calm' });
     // 収益のないプレイヤーの金額の札は出さない
     expect(rows[0].amounts.map((a) => a.playerId)).toEqual(['0']);
     expect(rows[0].tags.map((t) => t.text)[0]).toMatch(/^物件価格 上昇\d+件$/);
@@ -351,6 +368,7 @@ describe('結果の行(buildResultRows)', () => {
     expect(final[0].notes.join(' ')).toContain('総資産の変化');
     expect(final[0].notes.join(' ')).toContain('プレイヤー1 +45G');
     expect(final[1].title).toBe('優勝 プレイヤー1');
+    expect(reactionFor(final[1])?.expression).toBe('happy');
   });
 
   it('移動・サイコロ・月の進行など、盤面や操作部が別に見せる変化は行にしない', () => {
@@ -611,6 +629,8 @@ describe('結果の帯と関連する表示', () => {
       }),
     );
     expect(html).toContain('目的地到着');
+    expect(html).toContain('data-guide="conductor"');
+    expect(html).toContain('data-expression="happy"');
     expect(html).toContain(`+${start.currentDestinationReward.toLocaleString()}G`);
     expect(html).not.toContain('次の目的地');
     expect(html).toContain('ほかに1件');
@@ -627,6 +647,7 @@ describe('結果の帯と関連する表示', () => {
       }),
     );
     expect(html.match(/result-panel--compact/g)).toHaveLength(1);
+    expect(html).not.toContain('data-guide');
     expect(html).toContain('次の目的地');
     expect(html).toContain('新しい結果');
     expect(html).toContain('ログで見る');

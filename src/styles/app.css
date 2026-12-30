@@ -4596,6 +4596,57 @@ input {
   padding-top: 2px;
 }
 
+/* 新着の帯の絵柄の中だけに案内役を収め、元の記号を胸元に残す。 */
+.result-row:has(.guide) {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+
+.result-art:has(.guide) {
+  position: relative;
+  align-self: start;
+  padding: 0;
+  pointer-events: none;
+}
+
+.guide {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.guide-badge {
+  --badge-size: 26px;
+  position: absolute;
+  right: -3px;
+  bottom: 0;
+  width: var(--badge-size);
+  border-radius: 50%;
+  background: var(--ink-850);
+}
+
+.guide-badge .result-art-tile {
+  width: var(--badge-size);
+  height: var(--badge-size);
+  border-radius: 50%;
+}
+
+.guide-badge .icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 520px) {
+  .result-row:has(.guide) {
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .guide-badge {
+    --badge-size: 22px;
+    right: -2px;
+    bottom: -5px;
+  }
+}
+
 .result-art-tile {
   display: grid;
   place-items: center;
@@ -4846,6 +4897,42 @@ input {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .game-screen[data-motion='full'] .guide-pose,
+  .game-screen[data-motion='short'] .guide-pose {
+    transform-origin: 42% 75%;
+    animation: guide-react 560ms ease-out;
+  }
+
+  .game-screen[data-motion='short'] .guide-pose {
+    animation-duration: 280ms;
+  }
+
+  .guide[data-expression='happy'] {
+    --pose: translateY(-7px) rotate(-9deg);
+  }
+  .guide[data-expression='sad'] {
+    --pose: translateY(5px) rotate(9deg);
+  }
+  .guide[data-expression='curious'] {
+    --pose: rotate(-12deg);
+  }
+  .guide[data-expression='surprised'] {
+    --pose: translateY(-4px) scale(1.12);
+  }
+  .guide[data-expression='worried'] {
+    --pose: translateX(-3px) rotate(-6deg);
+    --return: translateX(3px) rotate(6deg);
+  }
+
+  @keyframes guide-react {
+    35% {
+      transform: var(--pose, translateY(2px));
+    }
+    65% {
+      transform: var(--return, translateY(0));
+    }
+  }
+
   .game-screen[data-motion='full'] .result-panel:not(.result-panel--compact) .event-art {
     animation: event-arrive 360ms ease-out both;
   }

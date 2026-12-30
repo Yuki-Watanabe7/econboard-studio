@@ -1,12 +1,14 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { Player } from '../../game/types';
 import { EventArt } from '../art/EventArt';
+import { Guide } from '../art/Guide';
 import { CategoryTile } from '../art/CategoryArt';
 import { ItemTile } from '../art/ItemArt';
 import { PlayerPieceIcon } from '../art/PlayerPiece';
 import { playerColor } from '../constants';
 import { Icon } from '../Icon';
 import { visibleRows, type FeedPanel } from './feed';
+import { reactionFor } from './reaction';
 import { formatSignedMoney, type BalanceChange, type ResultArt, type ResultRow } from './results';
 
 interface ResultFeedProps {
@@ -66,12 +68,16 @@ export function ResultCard({
   row,
   names,
   history = false,
+  compact = false,
 }: {
   row: ResultRow;
   names: Map<string, string>;
   history?: boolean;
+  compact?: boolean;
 }) {
   const name = (id: string) => names.get(id) ?? id;
+  const reaction = history || compact ? null : reactionFor(row);
+  const art = <RowArt art={row.art} />;
   return (
     <div
       className={`result-row result-row--${row.tone}`}
@@ -79,8 +85,9 @@ export function ResultCard({
       data-signal={row.art.type === 'event' ? row.art.signal : undefined}
       data-major={row.art.type === 'event' && row.art.major ? 'true' : undefined}
     >
-      <span className="result-art">
-        <RowArt art={row.art} />
+      <span className="result-art" aria-hidden="true">
+        {reaction && <Guide {...reaction} />}
+        {reaction ? <span className="guide-badge">{art}</span> : art}
       </span>
       <div className="result-body">
         {!history && (
@@ -178,7 +185,7 @@ export function ResultFeed({
             <ol className="result-rows">
               {rows.map((row) => (
                 <li key={row.logId}>
-                  <ResultCard row={row} names={names} />
+                  <ResultCard row={row} names={names} compact={compact} />
                 </li>
               ))}
             </ol>
