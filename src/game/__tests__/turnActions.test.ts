@@ -7,8 +7,14 @@ import { sampleItems, shopOffers } from '../data/items';
 import { createInitialState } from '../initialState';
 import { declareBankruptcy } from '../rules/bankruptcy';
 import { updatePlayer } from '../rules/helpers';
-import { applyDiceRoll } from '../rules/movement';
-import { finalizeGame } from '../rules/settlement';
+import {
+  findMovePath,
+  getReachableStations,
+  isLegalMovePath,
+  applyDiceRoll,
+} from '../rules/movement';
+import { purchasePrice } from '../rules/property';
+import { endPlayerTurn, finalizeGame } from '../rules/settlement';
 import {
   checkTradeProposal,
   describeUsableTimings,
@@ -19,7 +25,7 @@ import {
   type TurnActions,
 } from '../rules/turnActions';
 import type { GameState } from '../types';
-import { giveProperty } from './testUtils';
+import { giveProperty, lineMap } from './testUtils';
 
 const ALL_ITEMS = ['grant-cash-small', 'double-dice', 'reroll-dice'];
 
@@ -361,9 +367,9 @@ describe('ショップの判定(getShopActions)', () => {
     expect(shop.inventoryFull).toBe(false);
     const byId = new Map(shop.offers.map((o) => [o.offer.itemId, o]));
     expect(byId.get('double-dice')!.availability).toEqual({ available: true });
-    expect(byId.get('grant-cash-small')).toMatchObject({
-      shortfall: 100,
-      availability: { available: false, reason: '現金が100G足りません' },
+    expect(byId.get('triple-dice')).toMatchObject({
+      shortfall: 200,
+      availability: { available: false, reason: '現金が200G足りません' },
     });
 
     const full = atShop({
@@ -470,5 +476,143 @@ describe('トレードの判定(getTradeActions / checkTradeProposal)', () => {
   it('ゲーム終了後は提案も受諾もできない', () => {
     const over = getTradeActions(finalizeGame(withHotel()));
     expect(over.propose).toEqual({ available: false, reason: 'ゲームは終了しました' });
+  });
+});
+
+describe('移動と投資のアイテム', () => {
+  function use(G: GameState, itemId: string): GameState {
+    expect(itemAvailability(getTurnActions(G, sampleItems), itemId)).toEqual({ available: true });
+    const next = runMove('useItem', G, instanceOf(G, itemId));
+    if (next === INVALID_MOVE) throw new Error(itemId);
+    return next;
+  }
+
+  it('歩数を1歩減らした後は同じ合法経路だけが候補になり、再抽選も二重使用もない', () => {
+    const start = createInitialState(2, {
+      startingItemIds: ['double-dice', 'one-less', 'one-less'],
+    });
+    expect(runMove('useItem', start, instanceOf(start, 'one-less'))).toBe(INVALID_MOVE);
+    const rolled = use(start, 'double-dice');
+    const adjusted = use(rolled, 'one-less');
+    expect(adjusted.lastDiceRolls).toEqual(rolled.lastDiceRolls);
+    expect(adjusted.diceRollCount).toBe(rolled.diceRollCount);
+    const steps = rolled.lastDiceRoll! - 1;
+    expect(adjusted.lastDiceRoll).toBe(steps);
+    const from = start.players[0].currentStationId;
+    expect(adjusted.reachableStationIds).toEqual(getReachableStations(start.map, from, steps));
+    for (const id of adjusted.reachableStationIds) {
+      const path = findMovePath(start.map, from, id, steps)!;
+      expect(path).toHaveLength(steps + 1);
+      expect(isLegalMovePath(start.map, path)).toBe(true);
+    }
+    const invalid = start.map.stations.find((s) => !adjusted.reachableStationIds.includes(s.id))!;
+    expect(runMove('moveTo', adjusted, invalid.id)).toBe(INVALID_MOVE);
+    expect(runMove('moveTo', adjusted, adjusted.reachableStationIds[0])).not.toBe(INVALID_MOVE);
+    expect(itemAvailability(getTurnActions(adjusted, sampleItems), 'one-less').available).toBe(
+      false,
+    );
+    expect(runMove('useItem', adjusted, instanceOf(adjusted, 'one-less'))).toBe(INVALID_MOVE);
+    expect(adjusted.players[0].inventory).toHaveLength(1);
+    expect(use(rolled, 'one-less')).toEqual(adjusted);
+  });
+
+  it('直線の末端で折り返しの要否を短縮後の歩数で判定し、出発駅に引き返せない', () => {
+    const start = createInitialState(2, { startingItemIds: ['one-less'] });
+    const G = updatePlayer({ ...start, map: lineMap }, '0', (p) => ({
+      ...p,
+      currentStationId: 'B',
+    }));
+    const rolled = applyDiceRoll(G, '0', 1, () => 0.4);
+    if (!rolled.ok) throw new Error(rolled.reason);
+    const next = use(rolled.state, 'one-less');
+    expect(next.reachableStationIds).toEqual(['D']);
+    expect(runMove('moveTo', next, 'B')).toBe(INVALID_MOVE);
+    expect(findMovePath(lineMap, 'B', 'D', 2)).toEqual(['B', 'C', 'D']);
+  });
+
+  it('出目1では消費できず、振り直しは短縮を解除して元の個数で振る', () => {
+    const start = createInitialState(2, { startingItemIds: ['one-less', 'reroll-dice'] });
+    const rolled = applyDiceRoll(start, '0', 1, () => 0);
+    if (!rolled.ok) throw new Error(rolled.reason);
+    expect(runMove('useItem', rolled.state, instanceOf(start, 'one-less'))).toBe(INVALID_MOVE);
+    const multi = applyDiceRoll(start, '0', 2, () => 0.5);
+    if (!multi.ok) throw new Error(multi.reason);
+    const again = use(use(multi.state, 'one-less'), 'reroll-dice');
+    expect(again.lastDiceRolls).toEqual([4, 4]);
+    expect(again.lastDiceRoll).toBe(8);
+    expect(again.players[0].inventory).toHaveLength(0);
+  });
+
+  it('優待は次の購入1件のみ。割引後の現金と購入判定が一致し、評価の基準価格を維持する', () => {
+    const base = createInitialState(2, {
+      startingItemIds: ['investment-coupon', 'investment-coupon'],
+    });
+    const G = updatePlayer({ ...base, turnStage: 'arrived' }, '0', (p) => ({ ...p, cash: 3600 }));
+    expect(purchasePrice(15000, 900)).toBe(14100);
+    expect(getPropertyActions(G).properties[1].availability.available).toBe(false);
+    const discounted = use(G, 'investment-coupon');
+    expect(runMove('useItem', discounted, instanceOf(discounted, 'investment-coupon'))).toBe(
+      INVALID_MOVE,
+    );
+    const [, department, hotel] = getPropertyActions(discounted).properties;
+    expect(department).toMatchObject({ purchasePrice: 3600, availability: { available: true } });
+    expect(hotel).toMatchObject({ purchasePrice: 5400, shortfall: 1800 });
+    expect(runMove('buyProperty', discounted, hotel.propertyId)).toBe(INVALID_MOVE);
+    const purchased = runMove('buyProperty', discounted, department.propertyId);
+    if (purchased === INVALID_MOVE) throw new Error('割引購入に失敗');
+    expect(purchased.players[0].cash).toBe(0);
+    expect(purchased.properties.find((p) => p.id === department.propertyId)).toMatchObject({
+      price: 4000,
+      ownerPlayerId: '0',
+    });
+    expect(getPropertyActions(purchased).properties[2].purchasePrice).toBe(6000);
+    expect(purchased.players[0].inventory).toHaveLength(1);
+    const ended = endPlayerTurn(discounted, false, () => 0);
+    if (!ended.ok) throw new Error(ended.reason);
+    expect(ended.state.purchaseDiscountLimit).toBe(0);
+  });
+
+  it('優待の対象物件がない・現金が足りない・支払い待ちの場合は券を使えない', () => {
+    const base = createInitialState(2, { startingItemIds: ['investment-coupon'] });
+    const arrived: GameState = { ...base, turnStage: 'arrived' };
+    // ショップにも物件があるので、ここでは駅の物件をすべて他人の所有にする。
+    const owned = getPropertyActions(arrived).properties.reduce(
+      (state, action) => giveProperty(state, '1', action.propertyId),
+      arrived,
+    );
+    for (const state of [
+      owned,
+      updatePlayer(arrived, '0', (p) => ({ ...p, cash: 0 })),
+      { ...arrived, pendingPayment: { id: 1, playerId: '0', amount: 100, description: '請求' } },
+    ]) {
+      expect(getTurnActions(state, sampleItems).items[0].availability.available).toBe(false);
+      expect(runMove('useItem', state, instanceOf(state, 'investment-coupon'))).toBe(INVALID_MOVE);
+    }
+  });
+
+  it('東京の全ショップに個別の品揃えがあり、購入できる商品と金額は表示に一致する', () => {
+    const G = createInitialState(2, { scenarioId: 'tokyo-subway', startingItemIds: [] });
+    const shops = G.map.stations.filter((s) => s.stationType === 'shop');
+    expect(shops).toHaveLength(21);
+    expect(new Set(shops.map((s) => JSON.stringify(s.shopOffers))).size).toBe(4);
+    for (const station of shops) {
+      expect(station.shopOffers).toHaveLength(3);
+      const here = updatePlayer({ ...G, turnStage: 'arrived' }, '0', (p) => ({
+        ...p,
+        currentStationId: station.id,
+      }));
+      const catalog = getShopActions(here, sampleItems, shopOffers)!;
+      expect(catalog.offers.map((o) => o.offer)).toEqual(station.shopOffers);
+      for (const offer of shopOffers) {
+        const bought = runMove('buyShopItem', here, offer.itemId);
+        const listed = station.shopOffers!.find((o) => o.itemId === offer.itemId);
+        if (!listed) expect(bought).toBe(INVALID_MOVE);
+        else {
+          if (bought === INVALID_MOVE) throw new Error(offer.itemId);
+          expect(bought.players[0].cash).toBe(here.players[0].cash - listed.price);
+          expect(bought.players[0].inventory[0].itemId).toBe(offer.itemId);
+        }
+      }
+    }
   });
 });

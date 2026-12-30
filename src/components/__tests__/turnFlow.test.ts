@@ -1,3 +1,4 @@
+import { handleUseItem } from '../../game/rules/items';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -411,6 +412,29 @@ describe('ゲーム画面の手番の流れ', () => {
     expect(html).toContain('class="move-roll"');
     expect(html).toContain('出目 <strong>2</strong>');
     expect(count(html, /サイコロの振り直しで振り直す/g)).toBe(2); // 操作部と移動先パネル
+  });
+
+  it('切符を使うと元の出目を保ち、操作部と移動先に短縮後の歩数を表示する', () => {
+    const start = createInitialState(2, { startingItemIds: ['one-less'] });
+    const result = applyDiceRoll(start, '0', 1, () => 0.5);
+    if (!result.ok) throw new Error(result.reason);
+    const before = renderBoard(result.state);
+    expect(before).toContain('3歩にする');
+    const used = handleUseItem(
+      result.state,
+      '0',
+      start.players[0].inventory[0].instanceId,
+      sampleItems,
+      () => {
+        throw new Error('切符で再抽選');
+      },
+    );
+    if (!used.ok) throw new Error(used.reason);
+    const html = renderBoard(used.state);
+    expect(html).toContain('移動 <strong>3歩</strong>');
+    expect(html).toContain('4 − 1');
+    expect(html).toContain('移動 3歩で行ける駅');
+    expect(html).not.toContain('3歩にする');
   });
 
   it('アイテムのパネルは使えるタイミングを手番の流れの中で示し、今使えないものは理由を出す', () => {

@@ -120,7 +120,7 @@ export function ItemPanel({
                     aria-disabled={(usable && locked) || undefined}
                     onClick={() => onUseItem(instanceId)}
                   >
-                    使う
+                    {definition.effect.type === 'purchaseDiscount' ? '次の購入に使う' : '使う'}
                   </button>
                 </div>
               </div>

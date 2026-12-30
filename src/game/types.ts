@@ -53,6 +53,8 @@ export interface Station {
   regionId: RegionId;
   /** 駅マス種別。到着時の効果(経済イベント発生など)を決める */
   stationType: StationType;
+  /** 省略したショップは共通の品揃えを使用 */
+  shopOffers?: ShopOffer[];
   /** SVG 描画用の論理座標 */
   position: { x: number; y: number };
   /** 接続駅。edges と冗長だが、移動計算とデータ編集の双方で扱いやすいよう保持する */
@@ -127,7 +129,9 @@ export type ItemEffect =
   /** サイコロを diceCount 個振り、合計歩数で移動候補を計算する(rollAndMove の代わり) */
   | { type: 'multiRoll'; diceCount: number }
   /** 直近のサイコロ(個数はそのまま)を振り直し、移動候補を再計算する */
-  | { type: 'rerollDice' };
+  | { type: 'rerollDice' }
+  | { type: 'shortenMove' }
+  | { type: 'purchaseDiscount'; limit: number };
 
 /** 編集可能なアイテム定義(データ)。所持側は PlayerInventoryItem で表現する */
 export interface ItemDefinition {
@@ -413,7 +417,9 @@ export interface GameState {
   currentDestinationStationId: StationId;
   /** 抽選時に確定した全員共通の先着報酬 */
   currentDestinationReward: number;
-  /** 直近のサイコロの出目の合計(手番開始時は null) */
+  /** 到着後の次の物件購入1件に使える割引上限。手番終了で失効 */
+  purchaseDiscountLimit: number;
+  /** 移動歩数(通常は出目の合計。歩数調整を反映し、手番開始時は null) */
   lastDiceRoll: number | null;
   /**
    * 直近のサイコロの個々の出目(手番開始時は空配列)。

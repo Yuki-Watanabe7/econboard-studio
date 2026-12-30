@@ -58,6 +58,12 @@ export function ShopPanel({ G, currentPlayerId, shop, locked = false, onBuy }: S
                 </div>
                 <TimingChips definition={definition} turnStage={null} />
                 <p className="item-description">{definition.description}</p>
+                {definition.effect.type === 'purchaseDiscount' &&
+                  offer.price < definition.effect.limit && (
+                    <p className="figure-note">
+                      {formatMoney(offer.price * 10)}を超える物件なら割引額が券代を上回ります。
+                    </p>
+                  )}
                 <div className="shop-item-action">
                   <button
                     type="button"

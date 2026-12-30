@@ -11,7 +11,8 @@ import type {
 } from '../types';
 import { addLog, findPlayer, updatePlayer, PAYMENT_REQUIRED } from './helpers';
 import { chargePlayer } from './bankruptcy';
-import { applyDiceRoll } from './movement';
+import { purchasePrice } from './property';
+import { applyDiceRoll, getReachableStations, isMoveAdjusted } from './movement';
 import { recalculateAllNetWorth } from './settlement';
 
 /**
@@ -50,6 +51,29 @@ export function isItemUsableNow(definition: ItemDefinition, turnStage: TurnStage
   return definition.usableTimings.includes(TIMING_BY_TURN_STAGE[turnStage]);
 }
 
+/** 使用時とボタン表示で同じ条件を検査する。手番・支払いなどの共通条件は呼び出し側で確認済み。 */
+export function itemEffectBlock(
+  state: GameState,
+  player: Player,
+  effect: ItemDefinition['effect'],
+): string | null {
+  if (effect.type === 'shortenMove') {
+    if (state.lastDiceRoll === null || state.lastDiceRoll < 2)
+      return '移動が2歩以上のときに使えます';
+    if (isMoveAdjusted(state)) return 'この出目ではすでに歩数を調整しました';
+  }
+  if (effect.type === 'purchaseDiscount') {
+    if (state.purchaseDiscountLimit) return '物件購入優待券を適用中です';
+    const canBuy = state.properties.some((p) => {
+      if (p.stationId !== player.currentStationId || p.ownerPlayerId !== null) return false;
+      const price = purchasePrice(p.price, effect.limit);
+      return price < p.price && player.cash >= price;
+    });
+    if (!canBuy) return 'この駅に割引後の所持金で買える未所有物件がありません';
+  }
+  return null;
+}
+
 /**
  * 新しい所持アイテムインスタンスをプレイヤーに付与する。
  * 初期配布(initialState.ts)や将来の報酬付与から使う想定。
@@ -70,7 +94,7 @@ export function grantItem(
 
 /**
  * 入手候補から1つを一様ランダムで選ぶ。候補が空なら null。
- * MVP では一様ランダム(stationEffects.ts の selectEconomicEvent と同じ方針)。
+ * 同一IDの枠が複数あれば、その分だけ当たりやすくなる。
  */
 export function selectRandomItem(itemPool: ItemId[], random: () => number): ItemId | null {
   if (itemPool.length === 0) {
@@ -198,6 +222,30 @@ function applyItemEffect(
   }
   const effect = definition.effect;
   switch (effect.type) {
+    case 'shortenMove': {
+      if (state.lastDiceRoll === null || state.lastDiceRoll < 2)
+        return { ok: false, reason: '移動を1歩短縮できません' };
+      const steps = state.lastDiceRoll - 1;
+      const reachableStationIds = getReachableStations(state.map, player.currentStationId, steps);
+      const next = addLog(
+        { ...state, lastDiceRoll: steps, reachableStationIds },
+        'item',
+        `${player.name} は ${definition.name} で移動を1歩短縮し、${steps}歩にした`,
+        playerId,
+        { kind: 'itemUsed', playerId, itemId: definition.id },
+      );
+      return { ok: true, state: next };
+    }
+    case 'purchaseDiscount': {
+      const next = addLog(
+        { ...state, purchaseDiscountLimit: effect.limit },
+        'item',
+        `${player.name} は ${definition.name} を使用した(この手番の次の物件1件が10%引き、上限${effect.limit}G)`,
+        playerId,
+        { kind: 'itemUsed', playerId, itemId: definition.id },
+      );
+      return { ok: true, state: next };
+    }
     case 'grantCash': {
       let next = updatePlayer(state, playerId, (p) => ({ ...p, cash: p.cash + effect.amount }));
       next = addLog(
@@ -277,6 +325,11 @@ export function handleUseItem(
   if (!isItemUsableNow(definition, state.turnStage)) {
     return { ok: false, reason: `${definition.name} は今のタイミングでは使用できない` };
   }
+
+  if (playerId !== state.currentPlayerId)
+    return { ok: false, reason: '自分の手番にだけ使用できます' };
+  const reason = itemEffectBlock(state, player, definition.effect);
+  if (reason) return { ok: false, reason };
 
   const next = updatePlayer(state, playerId, (p) => ({
     ...p,

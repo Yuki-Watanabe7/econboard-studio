@@ -74,6 +74,12 @@ export function PropertyList({
         {station.name} の物件
         <span className="sheet-count">所持金 {formatMoney(player.cash)}</span>
       </h3>
+      {!!G.purchaseDiscountLimit && (
+        <p className="property-summary">
+          優待適用中・次の1件が10%引き(最大{formatMoney(G.purchaseDiscountLimit)}
+          )。手番終了で失効します。
+        </p>
+      )}
       {appraisals.length === 0 ? (
         <p className="muted">この駅に物件はありません。</p>
       ) : (
@@ -211,14 +217,14 @@ function PurchaseCard({
               onClick={() => onBuy(property.id)}
             >
               <Icon name="building" size={16} />
-              {formatMoney(property.price)}で購入
+              {formatMoney(action.purchasePrice)}で購入
             </button>
             <span
               id={`${titleId}-note`}
               className={availability.available ? 'property-after' : 'action-reason'}
             >
               {availability.available ? (
-                <>購入後の現金 {formatMoney(cash - property.price)}</>
+                <>購入後の現金 {formatMoney(cash - action.purchasePrice)}</>
               ) : (
                 <>
                   <Icon name="info" size={13} />

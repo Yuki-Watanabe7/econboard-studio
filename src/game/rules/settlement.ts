@@ -122,6 +122,7 @@ export function finalizeGame(state: GameState): GameState {
     finalRanking,
     winnerPlayerIds,
     pendingTradeOffer: null,
+    purchaseDiscountLimit: 0,
     lastDiceRoll: null,
     lastDiceRolls: [],
     reachableStationIds: [],
@@ -182,6 +183,7 @@ export function endPlayerTurn(
   let next: GameState = {
     ...state,
     turnNumber: state.turnNumber + 1,
+    purchaseDiscountLimit: 0,
     lastDiceRoll: null,
     lastDiceRolls: [],
     reachableStationIds: [],

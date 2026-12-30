@@ -5,11 +5,13 @@ import type {
   PlayerId,
   PropertyId,
   ShopOffer,
+  Station,
   StationId,
   TradeOffer,
 } from '../types';
 import { findPlayer, findStation, PAYMENT_REQUIRED } from './helpers';
-import { MAX_INVENTORY_SIZE, isInventoryFull, isItemUsableNow } from './items';
+import { MAX_INVENTORY_SIZE, isInventoryFull, isItemUsableNow, itemEffectBlock } from './items';
+import { purchasePrice } from './property';
 import type { PurchaseOutlook } from './preview';
 import { validateTradeAcceptance, validateTradeOffer, type TradeOfferInput } from './trade';
 
@@ -81,11 +83,11 @@ export function getTurnActions(state: GameState, itemDefinitions: ItemDefinition
   const items: ItemActionAvailability[] = (player?.inventory ?? []).flatMap((owned) => {
     const definition = itemDefinitions.find((d) => d.id === owned.itemId);
     if (!definition) return [];
-    const availability = blocked
-      ? unavailable(blocked)
-      : isItemUsableNow(definition, state.turnStage)
-        ? AVAILABLE
-        : unavailable(describeUsableTimings(definition));
+    let reason = blocked;
+    if (!reason && !isItemUsableNow(definition, state.turnStage))
+      reason = describeUsableTimings(definition);
+    if (!reason && player) reason = itemEffectBlock(state, player, definition.effect);
+    const availability = reason ? unavailable(reason) : AVAILABLE;
     return [{ instanceId: owned.instanceId, definition, availability }];
   });
 
@@ -136,6 +138,7 @@ export interface PropertyPurchaseAction {
   propertyId: PropertyId;
   /** 所有者と所持金から見た区分(rules/preview.ts の到着プレビューと同じ区分) */
   outlook: PurchaseOutlook;
+  purchasePrice: number;
   /** outlook が short のときの不足額。それ以外は 0 */
   shortfall: number;
   /** 購入(buyProperty)を今送れるか。できないときは理由 */
@@ -163,11 +166,12 @@ export function getPropertyActions(state: GameState): PropertyActions {
   const properties = station.propertyIds.flatMap((propertyId): PropertyPurchaseAction[] => {
     const property = state.properties.find((p) => p.id === propertyId);
     if (!property) return [];
+    const price = purchasePrice(property.price, state.purchaseDiscountLimit);
     let outlook: PurchaseOutlook;
     if (property.ownerPlayerId === playerId) outlook = 'ownedBySelf';
     else if (property.ownerPlayerId !== null) outlook = 'ownedByOther';
-    else outlook = player.cash >= property.price ? 'affordable' : 'short';
-    const shortfall = outlook === 'short' ? property.price - player.cash : 0;
+    else outlook = player.cash >= price ? 'affordable' : 'short';
+    const shortfall = outlook === 'short' ? price - player.cash : 0;
     const owner = property.ownerPlayerId ? findPlayer(state, property.ownerPlayerId) : undefined;
 
     let availability: ActionAvailability;
@@ -180,7 +184,7 @@ export function getPropertyActions(state: GameState): PropertyActions {
     else if (outlook === 'short')
       availability = unavailable(`現金が${shortfall.toLocaleString()}G足りません`);
     else availability = AVAILABLE;
-    return [{ propertyId, outlook, shortfall, availability }];
+    return [{ propertyId, outlook, shortfall, availability, purchasePrice: price }];
   });
   return { stationId: station.id, properties };
 }
@@ -203,6 +207,19 @@ export interface ShopActions {
   offers: ShopOfferAction[];
 }
 
+/** 下見・店頭・購入処理が同じ駅の同じ商品と価格を参照する。 */
+export function shopCatalog(
+  station: Station,
+  definitions: ItemDefinition[],
+  defaults: ShopOffer[],
+) {
+  if (station.stationType !== 'shop') return [];
+  return (station.shopOffers ?? defaults).flatMap((offer) => {
+    const definition = definitions.find((d) => d.id === offer.itemId);
+    return definition ? [{ offer, definition }] : [];
+  });
+}
+
 /**
  * 現在手番のプレイヤーがショップマスにいるとき、品ごとに今買えるかと買えない理由(ショップにいなければ null)。
  * 判定は game.ts の buyShopItem move(ゲーム終了・到着後・ショップマスか)と items.ts の buyShopItem に合わせてある。
@@ -219,20 +236,20 @@ export function getShopActions(
   const blocked = blockedReason(state, playerId);
   const full = isInventoryFull(player);
 
-  const offers = shopOffers.flatMap((offer): ShopOfferAction[] => {
-    const definition = itemDefinitions.find((d) => d.id === offer.itemId);
-    if (!definition) return [];
-    const shortfall = Math.max(0, offer.price - player.cash);
-    let availability: ActionAvailability;
-    if (blocked) availability = unavailable(blocked);
-    else if (state.turnStage !== 'arrived')
-      availability = unavailable('ショップに到着した手番で購入できます');
-    else if (full) availability = unavailable(`所持上限(${MAX_INVENTORY_SIZE}個)に達しています`);
-    else if (shortfall > 0)
-      availability = unavailable(`現金が${shortfall.toLocaleString()}G足りません`);
-    else availability = AVAILABLE;
-    return [{ offer, definition, shortfall, availability }];
-  });
+  const offers = shopCatalog(station, itemDefinitions, shopOffers).map(
+    ({ offer, definition }): ShopOfferAction => {
+      const shortfall = Math.max(0, offer.price - player.cash);
+      let availability: ActionAvailability;
+      if (blocked) availability = unavailable(blocked);
+      else if (state.turnStage !== 'arrived')
+        availability = unavailable('ショップに到着した手番で購入できます');
+      else if (full) availability = unavailable(`所持上限(${MAX_INVENTORY_SIZE}個)に達しています`);
+      else if (shortfall > 0)
+        availability = unavailable(`現金が${shortfall.toLocaleString()}G足りません`);
+      else availability = AVAILABLE;
+      return { offer, definition, shortfall, availability };
+    },
+  );
   return { stationId: station.id, inventoryFull: full, offers };
 }
 

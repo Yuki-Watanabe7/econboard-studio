@@ -210,6 +210,28 @@ describe('移動先の選択と到着プレビュー', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('移動を確定する前に選んだ店だけの品名と価格が分かる', () => {
+    const start = rolledTokyo();
+    const shop = start.map.stations.find((s) => s.stationType === 'shop')!;
+    const G = { ...start, reachableStationIds: [shop.id] };
+    const html = renderToStaticMarkup(
+      createElement(MovePanel, {
+        G,
+        currentPlayerId: '0',
+        routeModel: tokyoModel(),
+        selectedStationId: shop.id,
+        onSelect: vi.fn(),
+        onConfirm: vi.fn(),
+      }),
+    );
+    expect(html).toContain('ショップの品揃え');
+    for (const { itemId, price } of shop.shopOffers!) {
+      expect(html).toContain(sampleItems.find((d) => d.id === itemId)!.name);
+      expect(html).toContain(`${price}G`);
+    }
+    expect(html).not.toContain('トリプルダイス');
+  });
+
   it('物件のない候補は「物件はありません」と明示する', () => {
     const G = rolledTokyo();
     const empty = G.reachableStationIds.find(

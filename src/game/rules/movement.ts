@@ -26,6 +26,14 @@ export function rollMultipleDice(
   return { rolls, total: rolls.reduce((sum, r) => sum + r, 0) };
 }
 
+/** 実際の出目と移動歩数が異なるのは、今回の出目に切符を使ったときだけ。 */
+export function isMoveAdjusted(state: Pick<GameState, 'lastDiceRoll' | 'lastDiceRolls'>): boolean {
+  return (
+    state.lastDiceRoll !== null &&
+    state.lastDiceRoll !== state.lastDiceRolls.reduce((sum, n) => sum + n, 0)
+  );
+}
+
 function formatDiceRollMessage(playerName: string, rolls: number[], isReroll: boolean): string {
   if (rolls.length === 1) {
     return isReroll

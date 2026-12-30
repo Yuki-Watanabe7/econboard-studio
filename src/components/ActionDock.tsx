@@ -1,3 +1,4 @@
+import { isMoveAdjusted } from '../game/rules/movement';
 import type { CSSProperties, ReactNode } from 'react';
 import type {
   ActionAvailability,
@@ -54,6 +55,10 @@ function itemActionLabel(item: ItemActionAvailability): string {
   switch (definition.effect.type) {
     case 'multiRoll':
       return `${definition.name}で振る(${definition.effect.diceCount}個)`;
+    case 'shortenMove':
+      return `${definition.name}で1歩短縮`;
+    case 'purchaseDiscount':
+      return '次の物件を10%引きにする';
     case 'rerollDice':
       return `${definition.name}で振り直す`;
     default:
@@ -136,9 +141,10 @@ export function ActionDock({
   } else if (phase === 'rolling') {
     message = 'サイコロを振っています…';
   } else if (phase === 'choose') {
+    const distance = isMoveAdjusted(G) ? `移動 ${G.lastDiceRoll}歩` : `出目 ${G.lastDiceRoll} `;
     message = selectedStationName
       ? `${selectedStationName}を選んでいます。よければ「移動する」で確定します。`
-      : `出目 ${G.lastDiceRoll ?? 0} で行ける駅は ${G.reachableStationIds.length}駅です。`;
+      : `${distance}で行ける駅は ${G.reachableStationIds.length}駅です。`;
   } else if (phase === 'moving') {
     // 残りの駅数は進み具合の表示に出す(読み上げが1駅ごとに繰り返されないよう、案内文には入れない)
     message = `${travel?.toStationName ?? '行き先'}へ移動しています。途中の駅では何も起きません。`;
@@ -346,6 +352,7 @@ export function ActionDock({
       <div className="action-dock-body">
         <DiceTray
           rolls={G.lastDiceRolls}
+          steps={G.lastDiceRoll}
           rollKey={G.diceRollCount}
           rolling={phase === 'rolling'}
           timing={rollTiming}

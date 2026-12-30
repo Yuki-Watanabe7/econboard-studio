@@ -183,8 +183,9 @@ describe('パネルの物件・アイテムの絵柄', () => {
         onBuy: vi.fn(),
       }),
     );
-    expect(count(html, /class="art-tile art-tile--card/g)).toBe(shopOffers.length);
-    expect(html).toContain('aria-label="トリプルダイス(サイコロ3個)"');
+    expect(count(html, /class="art-tile art-tile--card/g)).toBe(shop.shopOffers!.length);
+    expect(html).toContain('物件購入優待券');
+    expect(html).not.toContain('トリプルダイス');
     expect(html).toContain('aria-label="サイコロの振り直し(振り直しの矢印とサイコロ)"');
   });
 

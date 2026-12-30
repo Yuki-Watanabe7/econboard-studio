@@ -10,6 +10,11 @@ import {
 import { recalculateAllNetWorth } from './settlement';
 import { logSynergyChanges } from './synergy';
 
+/** 優待は購入時の支払額だけを下げる。評価・収益・売却は従来どおり物件価格が基準。 */
+export function purchasePrice(price: number, limit = 0): number {
+  return price - Math.min(Math.floor(price / 10), limit);
+}
+
 /**
  * 物件を購入する。
  * 条件: 物件が存在する / 未所有 / プレイヤーがその駅にいる / 現金が足りる
@@ -38,23 +43,29 @@ export function buyProperty(
   if (player.currentStationId !== property.stationId) {
     return { ok: false, reason: `${property.name} は現在いる駅の物件ではない` };
   }
-  if (player.cash < property.price) {
-    return { ok: false, reason: `現金が足りない(必要 ${property.price}G / 所持 ${player.cash}G)` };
+  const price = purchasePrice(
+    property.price,
+    playerId === state.currentPlayerId ? state.purchaseDiscountLimit : 0,
+  );
+  if (player.cash < price) {
+    return { ok: false, reason: `現金が足りない(必要 ${price}G / 所持 ${player.cash}G)` };
   }
 
   let next = updatePlayer(state, playerId, (p) => ({
     ...p,
-    cash: p.cash - property.price,
+    cash: p.cash - price,
     ownedPropertyIds: [...p.ownedPropertyIds, propertyId],
   }));
+  if (state.purchaseDiscountLimit && playerId === state.currentPlayerId)
+    next = { ...next, purchaseDiscountLimit: 0 };
   next = updateProperty(next, propertyId, (p) => ({ ...p, ownerPlayerId: playerId }));
   next = recalculateAllNetWorth(next);
   next = addLog(
     next,
     'purchase',
-    `${player.name} が ${property.name} を ${property.price}G で購入した`,
+    `${player.name} が ${property.name} を ${price}G で購入した`,
     playerId,
-    { kind: 'propertyBought', playerId, propertyId, price: property.price },
+    { kind: 'propertyBought', playerId, propertyId, price },
   );
   next = logSynergyChanges(state, next);
   return { ok: true, state: next };

@@ -244,14 +244,24 @@ export function GameBoard({
   );
 
   // 手番の段階が変わったらパネルを合わせる: 出目が確定したら「移動先」を開き、到着後は物件(なければショップ)を見せる
-  const [prevView, setPrevView] = useState<{ phase: TurnPhase; rollCount: number }>({
+  const [prevView, setPrevView] = useState<{
+    phase: TurnPhase;
+    rollCount: number;
+    steps: number | null;
+  }>({
     phase,
     rollCount: G.diceRollCount,
+    steps: G.lastDiceRoll,
   });
-  if (prevView.phase !== phase || prevView.rollCount !== G.diceRollCount) {
-    setPrevView({ phase, rollCount: G.diceRollCount });
-    // 振り直したら、前の出目の候補で選んでいた駅は選び直してもらう
-    if (prevView.rollCount !== G.diceRollCount) setSelectedStationId(null);
+  if (
+    prevView.phase !== phase ||
+    prevView.rollCount !== G.diceRollCount ||
+    prevView.steps !== G.lastDiceRoll
+  ) {
+    setPrevView({ phase, rollCount: G.diceRollCount, steps: G.lastDiceRoll });
+    // 振り直し・歩数調整で同じ駅が候補に残っても、新しい経路を選び直す
+    if (prevView.rollCount !== G.diceRollCount || prevView.steps !== G.lastDiceRoll)
+      setSelectedStationId(null);
     setHoveredStationId(null);
     if (phase === 'choose') {
       setSideTab('move');
@@ -284,13 +294,18 @@ export function GameBoard({
   const confirmMove = () => {
     if (selectedCandidate) act(() => moves.moveTo(selectedCandidate));
   };
-  const triggerItem = (instanceId: string) => act(() => moves.useItem(instanceId));
+  const triggerItem = (instanceId: string) =>
+    act(() => {
+      const item = actions.items.find((i) => i.instanceId === instanceId);
+      moves.useItem(instanceId);
+      if (item?.definition.effect.type === 'purchaseDiscount') setSideTab('property');
+    });
   /** 移動の演出の間は、画面に見せている(移動前の)状態でアイテムの可否を示す */
   const shownItems = travel ? getTurnActions(shown, sampleItems).items : actions.items;
-  const rerollItems =
+  const afterRollItems =
     phase === 'choose'
       ? actions.items.filter(
-          (i) => i.availability.available && i.definition.effect.type === 'rerollDice',
+          (i) => i.availability.available && i.definition.usableTimings.includes('afterRoll'),
         )
       : [];
 
@@ -457,7 +472,7 @@ export function GameBoard({
               onSelect={setSelectedStationId}
               onHover={setHoveredStationId}
               onConfirm={confirmMove}
-              rerollItems={rerollItems}
+              afterRollItems={afterRollItems}
               onUseItem={triggerItem}
             />
           )}
