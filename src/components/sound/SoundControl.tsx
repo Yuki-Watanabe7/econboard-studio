@@ -11,7 +11,9 @@ export function SoundControl({ settings, change, preview }: SoundControlProps) {
   const [open, setOpen] = useState(false);
   const control = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const silent = settings.effectsMuted || settings.effects === 0;
+  const effectsOff = settings.effectsMuted || settings.effects === 0;
+  const musicOff = settings.musicMuted || settings.music === 0;
+  const silent = effectsOff && musicOff;
 
   useEffect(() => {
     if (!open) return;
@@ -41,7 +43,7 @@ export function SoundControl({ settings, change, preview }: SoundControlProps) {
         ref={button}
         type="button"
         className="button-ghost button-small"
-        aria-label={silent ? '音量設定（効果音オフ）' : '音量設定'}
+        aria-label={silent ? '音量設定（すべてオフ）' : '音量設定'}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -90,11 +92,11 @@ export function SoundControl({ settings, change, preview }: SoundControlProps) {
               </div>
             );
           })}
-          <span className="muted">BGM は楽曲の追加後に再生されます。</span>
+          <span className="muted">BGM は優勝発表で切り替わります。</span>
           <button
             type="button"
             className="button-secondary button-small"
-            disabled={silent}
+            disabled={effectsOff}
             onClick={preview}
           >
             効果音を試す

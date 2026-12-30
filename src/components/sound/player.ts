@@ -1,4 +1,6 @@
 import { createEffect, type Effect } from './effects';
+import type { MusicScene } from './cues';
+import { BoardMusic } from './music';
 
 export interface SoundSettings {
   effects: number;
@@ -34,14 +36,14 @@ export function saveSoundSettings(settings: SoundSettings) {
   }
 }
 
-type Channel = 'motion' | 'selection' | 'result' | 'celebration' | 'music';
+type Channel = 'motion' | 'selection' | 'result' | 'celebration';
 
 /** 盤面1つの再生器。操作前・再開待ちの効果音は予約せず、画面とずれた再生を防ぐ。 */
 export class SoundPlayer {
   private context?: AudioContext;
   private effects?: GainNode;
-  private music?: GainNode;
-  private track?: AudioBuffer;
+  private music?: BoardMusic;
+  private scene: MusicScene = 'city';
   private readonly sources = new Map<Channel, AudioBufferSourceNode>();
   private readonly buffers = new Map<Effect, AudioBuffer>();
 
@@ -55,18 +57,17 @@ export class SoundPlayer {
         const context = new AudioContext();
         this.context = context;
         this.effects = context.createGain();
-        this.music = context.createGain();
+        this.music = new BoardMusic(context, this.scene);
         this.effects.connect(context.destination);
-        this.music.connect(context.destination);
         this.configure(this.settings);
       }
       if (this.context.state !== 'running') {
         void this.context
           .resume()
-          .then(() => this.startMusic())
+          .then(() => this.resumeMusic())
           .catch(() => {});
       } else {
-        this.startMusic();
+        this.resumeMusic();
       }
     } catch {
       // Web Audio 非対応・再生拒否の場合もゲーム操作は通す。
@@ -77,7 +78,7 @@ export class SoundPlayer {
     this.settings = settings;
     if (!this.effects || !this.music) return;
     this.effects.gain.value = settings.effectsMuted ? 0 : settings.effects / 100;
-    this.music.gain.value = settings.musicMuted ? 0 : settings.music / 100;
+    this.music.setVolume(settings.musicMuted ? 0 : settings.music / 100);
     if (!this.effects.gain.value) {
       this.stop('motion');
       this.stop('selection');
@@ -105,34 +106,19 @@ export class SoundPlayer {
     }
   }
 
-  /** 後続の曲を渡すとループ再生。差し替え時は前の曲を止め、null で解除する。 */
-  setMusic(track: AudioBuffer | null) {
-    this.stop('music');
-    this.track = track ?? undefined;
-    this.startMusic();
+  setMusic(scene: MusicScene) {
+    this.scene = scene;
+    this.music?.select(scene);
   }
 
-  private startMusic() {
-    if (
-      this.context?.state !== 'running' ||
-      !this.track ||
-      !this.music ||
-      document.hidden ||
-      this.sources.has('music')
-    )
-      return;
-    try {
-      this.start('music', this.track, this.music);
-    } catch {
-      // 再生できない曲があっても効果音は使える。
-    }
+  resumeMusic() {
+    void this.music?.play();
   }
 
   private start(channel: Channel, buffer: AudioBuffer, output: GainNode) {
     this.stop(channel);
     const source = output.context.createBufferSource();
     source.buffer = buffer;
-    source.loop = channel === 'music';
     source.connect(output);
     source.onended = () => {
       if (this.sources.get(channel) === source) this.sources.delete(channel);
@@ -151,12 +137,12 @@ export class SoundPlayer {
   }
 
   stopAll() {
+    this.music?.pause();
     for (const channel of this.sources.keys()) this.stop(channel);
   }
 
   dispose() {
     this.stopAll();
-    this.track = undefined;
     this.buffers.clear();
     if (this.context) void this.context.close().catch(() => {});
     this.context = undefined;

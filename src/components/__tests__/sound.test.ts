@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setupState } from '../../game/__tests__/testUtils';
 import { feedTiming, pushPanel } from '../results/feed';
 import type { ResultRow } from '../results/results';
-import { motionCue, resultCue, type SoundFrame } from '../sound/cues';
+import { motionCue, musicScene, resultCue, type SoundFrame } from '../sound/cues';
 import { createEffect, type Effect } from '../sound/effects';
 import { readSoundSettings, saveSoundSettings, SoundPlayer } from '../sound/player';
 
@@ -32,6 +32,17 @@ function panel(...rows: ResultRow[]) {
 }
 
 describe('結果の帯と効果音', () => {
+  it('通常の決算や移動では曲を変えず、優勝発表か結果へのスキップで切り替える', () => {
+    const shown = setupState();
+    const final = { ...shown, gameOver: true };
+    const last = panel(row(1, { kind: 'propertyIncome' }), row(2, { kind: 'gameOver' }));
+    expect(musicScene({ shown })).toBe('city');
+    expect(musicScene({ shown, panel: panel(row(1, { kind: 'propertyIncome' })) })).toBe('city');
+    expect(musicScene({ shown: final, panel: { ...last, shown: 1 } })).toBe('city');
+    expect(musicScene({ shown: final, panel: last })).toBe('skyline');
+    expect(musicScene({ shown: final })).toBe('skyline');
+  });
+
   it('新しく表示した行だけ鳴らし、一括表示・前の帯への切替で重ねない', () => {
     const all = panel(
       row(1, { kind: 'destinationReached' }),
@@ -227,18 +238,44 @@ describe('ブラウザの音声再生', () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it('同じ系統は置換し、効果音とBGMを個別に調整して画面を閉じたとき解放する', () => {
-    const sources: { stop: ReturnType<typeof vi.fn>; loop: boolean }[] = [];
+  function mockAudio() {
+    const sources: {
+      stop: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      loop: boolean;
+    }[] = [];
     const close = vi.fn().mockResolvedValue(undefined);
     const volumes: { value: number }[] = [];
+    const ramp = vi.fn();
+    const decode = vi.fn().mockResolvedValue({ duration: 80 });
+    const clock = { time: 0 };
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(new ArrayBuffer(1)));
+    vi.stubGlobal('fetch', fetch);
     vi.stubGlobal('document', { hidden: false });
     vi.stubGlobal(
       'AudioContext',
       class {
         state = 'running';
+        get currentTime() {
+          return clock.time;
+        }
+        decodeAudioData = decode;
         close = close;
         createGain() {
-          const gain = { value: 1 };
+          const gain = {
+            value: 1,
+            cancelScheduledValues: vi.fn(),
+            setValueAtTime(value: number) {
+              this.value = value;
+            },
+            linearRampToValueAtTime(value: number, end: number) {
+              ramp(value, end);
+              this.value = value;
+            },
+            setTargetAtTime(value: number) {
+              this.value = value;
+            },
+          };
           volumes.push(gain);
           return { context: this, gain, connect: vi.fn() };
         }
@@ -258,13 +295,95 @@ describe('ブラウザの音声再生', () => {
         }
       },
     );
+    return { sources, close, volumes, fetch, decode, clock, ramp };
+  }
+
+  it('音量0やタブ非表示で停止し、復帰時はループ中の位置から1回だけ再開する', async () => {
+    const { sources, fetch, clock, ramp } = mockAudio();
+    const settings = readSoundSettings();
+    const player = new SoundPlayer({ ...settings, music: 0 });
+    player.unlock();
+    expect(fetch).not.toHaveBeenCalled();
+    player.configure(settings);
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    clock.time = 83;
+    player.configure({ ...settings, music: 0 });
+    expect(sources[0].stop).toHaveBeenCalledOnce();
+    clock.time = 90;
+    player.configure(settings);
+    expect(sources[1].start).toHaveBeenCalledWith(90, 3);
+    vi.stubGlobal('document', { hidden: true });
+    player.stopAll();
+    player.resumeMusic();
+    expect(sources[1].stop).toHaveBeenCalledOnce();
+    expect(sources).toHaveLength(2);
+    vi.stubGlobal('document', { hidden: false });
+    player.resumeMusic();
+    player.unlock();
+    player.setMusic('city');
+    expect(sources).toHaveLength(3);
+    expect(fetch).toHaveBeenCalledOnce();
+    player.setMusic('skyline');
+    expect(sources[2].stop).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(sources).toHaveLength(4));
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/music/city.mp3', '/music/skyline.mp3']);
+    expect(sources[3].start).toHaveBeenCalledWith(90, 0);
+    // 結果曲の最初の和音が鳴る間に設定音量まで上がる。
+    expect(ramp).toHaveBeenLastCalledWith(settings.music / 100, clock.time + 0.08);
+    player.dispose();
+    expect(sources[3].stop).toHaveBeenCalledOnce();
+  });
+
+  it.each(['場面変更', 'ミュート', '盤面終了'])(
+    'デコード中の%sで古い曲を再生しない',
+    async (reason) => {
+      const { sources, fetch, decode } = mockAudio();
+      let finish!: (value: AudioBuffer) => void;
+      decode.mockReturnValueOnce(
+        new Promise<AudioBuffer>((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const settings = readSoundSettings();
+      const player = new SoundPlayer(settings);
+      player.unlock();
+      await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce());
+      if (reason === '場面変更') player.setMusic('skyline');
+      if (reason === 'ミュート') player.configure({ ...settings, musicMuted: true });
+      if (reason === '盤面終了') player.dispose();
+      expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      finish({ duration: 80 } as AudioBuffer);
+      await vi.waitFor(() => expect(sources).toHaveLength(reason === '場面変更' ? 1 : 0));
+      player.dispose();
+    },
+  );
+
+  it('曲の取得に失敗しても効果音を使え、連打で再取得しない', async () => {
+    const { sources, fetch } = mockAudio();
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    const player = new SoundPlayer(readSoundSettings());
+    player.unlock();
+    await Promise.resolve();
+    player.unlock();
+    player.play('select', 'selection');
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(sources).toHaveLength(1);
+    expect(sources[0].loop).toBe(false);
+    player.dispose();
+  });
+
+  it('同じ系統は置換し、効果音とBGMを個別に調整して画面を閉じたとき解放する', async () => {
+    const { sources, close, volumes, fetch } = mockAudio();
     const settings = readSoundSettings();
     const player = new SoundPlayer(settings);
     player.play('select', 'selection');
-    player.setMusic({} as AudioBuffer);
+    player.setMusic('city');
+    expect(fetch).not.toHaveBeenCalled();
     expect(sources).toHaveLength(0);
     player.unlock();
     player.unlock();
+    await vi.waitFor(() => expect(sources).toHaveLength(1));
+    expect(fetch).toHaveBeenCalledOnce();
     expect(sources[0].loop).toBe(true);
     player.play('roll', 'motion');
     player.play('land', 'motion');
@@ -285,7 +404,8 @@ describe('ブラウザの音声再生', () => {
     player.play('roll', 'motion');
     expect(sources).toHaveLength(6);
     player.configure({ ...settings, musicMuted: true });
-    expect(volumes.map((g) => g.value)).toEqual([settings.effects / 100, 0]);
+    expect(volumes[0].value).toBe(settings.effects / 100);
+    expect(sources[0].stop).toHaveBeenCalledOnce();
     player.play('depart', 'motion');
     player.stopAll();
     expect(sources[6].stop).toHaveBeenCalledOnce();
