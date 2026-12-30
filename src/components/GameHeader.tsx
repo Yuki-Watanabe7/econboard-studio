@@ -26,6 +26,7 @@ interface GameHeaderProps {
   /** サイコロ・移動・手番の切り替えの演出の量 */
   motionLevel: MotionLevel;
   onMotionChange: (level: MotionLevel) => void;
+  soundControl?: React.ReactNode;
   onExit: () => void;
 }
 
@@ -48,6 +49,7 @@ export function GameHeader({
   debugOpen,
   motionLevel,
   onMotionChange,
+  soundControl,
   onExit,
 }: GameHeaderProps) {
   return (
@@ -100,6 +102,7 @@ export function GameHeader({
       </button>
 
       <div className="game-header-actions">
+        {soundControl}
         <MotionSetting level={motionLevel} onChange={onMotionChange} />
         {onToggleDebug && (
           <button

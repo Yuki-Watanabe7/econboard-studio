@@ -648,8 +648,57 @@ input {
 
 .game-header-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin-left: auto;
+}
+
+.sound-control {
+  position: relative;
+  white-space: nowrap;
+}
+
+.sound-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(280px, calc(100vw - 28px));
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  background: var(--ink-850);
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+}
+
+.sound-channel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.sound-channel label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sound-channel input {
+  accent-color: var(--gold);
+}
+
+.sound-channel input[type='range'] {
+  width: 100%;
+  padding: 0;
+}
+
+.sound-channel span {
+  text-align: right;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
 }
 
 .game-body {
@@ -5489,6 +5538,17 @@ input {
 @media (max-width: 900px) {
   .game-header {
     flex-wrap: wrap;
+  }
+
+  .game-header-actions {
+    flex-wrap: wrap;
+  }
+
+  .sound-panel {
+    position: fixed;
+    inset: 104px 14px auto auto;
+    max-height: calc(100dvh - 118px);
+    overflow-y: auto;
   }
 
   .calendar-rest,

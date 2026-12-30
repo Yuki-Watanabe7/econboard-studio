@@ -1,0 +1,301 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setupState } from '../../game/__tests__/testUtils';
+import { feedTiming, pushPanel } from '../results/feed';
+import type { ResultRow } from '../results/results';
+import { motionCue, resultCue, type SoundFrame } from '../sound/cues';
+import { createEffect, type Effect } from '../sound/effects';
+import { readSoundSettings, saveSoundSettings, SoundPlayer } from '../sound/player';
+
+function row(logId: number, fields: Partial<ResultRow>): ResultRow {
+  return {
+    logId,
+    kind: 'cash',
+    tone: 'info',
+    art: { type: 'icon', icon: 'coin' },
+    kicker: '',
+    title: '',
+    notes: [],
+    tags: [],
+    amounts: [],
+    holdings: [],
+    ...fields,
+  };
+}
+
+function panel(...rows: ResultRow[]) {
+  return pushPanel(
+    [],
+    { rows, changes: [], lastLogId: rows.at(-1)!.logId },
+    0,
+    feedTiming('off'),
+  )[0];
+}
+
+describe('結果の帯と効果音', () => {
+  it('新しく表示した行だけ鳴らし、一括表示・前の帯への切替で重ねない', () => {
+    const all = panel(
+      row(1, { kind: 'destinationReached' }),
+      row(2, { kind: 'destinationChanged' }),
+      row(3, { kind: 'itemGained' }),
+    );
+    const first = { ...all, shown: 1 };
+    expect(resultCue(undefined, first)).toBe('reward');
+    expect(resultCue(first, { ...first })).toBeNull();
+    expect(resultCue(first, all)).toBe('item');
+    expect(resultCue(undefined, all)).toBe('reward');
+    expect(resultCue(all, undefined)).toBeNull();
+    const next = panel(row(4, { kind: 'propertyBought' }));
+    expect(resultCue(first, next)).toBe('purchase');
+    expect(resultCue(next, all)).toBeNull();
+  });
+
+  it('優勝の発表で1回だけ鳴らし、決算・破産と一括表示しても優勝を優先する', () => {
+    const final = panel(row(8, { kind: 'bankrupt' }), row(9, { kind: 'gameOver' }));
+    const pending = { ...final, shown: 1 };
+    expect(resultCue(undefined, pending)).toBe('warning');
+    expect(resultCue(pending, final)).toBe('victory');
+    expect(resultCue(undefined, final)).toBe('victory');
+    expect(resultCue(final, undefined)).toBeNull();
+    expect(resultCue(pending, undefined)).toBe('victory');
+    expect(resultCue(undefined, undefined)).toBeNull();
+  });
+
+  it('案内役と同じ情報で、損益・保留・保有者のいない相場変化を区別する', () => {
+    const cash = (amount: number) => row(1, { amounts: [{ playerId: '0', amount, label: '' }] });
+    expect(resultCue(undefined, panel(cash(100)))).toBe('gain');
+    expect(resultCue(undefined, panel(cash(-100)))).toBe('loss');
+    const down = row(2, {
+      kind: 'economicEvent',
+      art: { type: 'event', subject: 'market', signal: 'down' },
+    });
+    expect(resultCue(undefined, panel(down))).toBe('news');
+    expect(
+      resultCue(
+        undefined,
+        panel({ ...down, holdings: [{ playerId: '0', propertyCount: 1, netWorthChange: -20 }] }),
+      ),
+    ).toBe('loss');
+    expect(
+      resultCue(
+        undefined,
+        panel(row(3, { art: { type: 'event', subject: 'cash', signal: 'held' } })),
+      ),
+    ).toBe('warning');
+  });
+
+  it('ショップの代金と入手が1行のときは購入音を1つだけ出す', () => {
+    const item = row(4, { kind: 'itemGained' });
+    expect(resultCue(undefined, panel(item))).toBe('item');
+    expect(
+      resultCue(
+        undefined,
+        panel({ ...item, amounts: [{ playerId: '0', amount: -100, label: '購入' }] }),
+      ),
+    ).toBe('purchase');
+  });
+});
+
+describe('演出に同期する効果音', () => {
+  const initial: SoundFrame = {
+    shown: setupState(),
+    rolling: false,
+    selected: null,
+    travel: null,
+    step: 0,
+  };
+  const chosen: SoundFrame = {
+    ...initial,
+    shown: {
+      ...initial.shown,
+      turnStage: 'awaitingDestination',
+      diceRollCount: 1,
+      lastDiceRoll: 6,
+      reachableStationIds: ['central'],
+    },
+  };
+  const moving = { ...chosen, travel: { key: '1:1', steps: 6, timing: { stepMs: 420 } } };
+  const arrived: SoundFrame = { ...chosen, shown: { ...chosen.shown, turnStage: 'arrived' } };
+
+  it('サイコロを省略したときは確定音のみ、スキップ後の再描画は無音', () => {
+    const rolling = { ...chosen, rolling: true };
+    expect(motionCue(initial, rolling)).toBe('roll');
+    expect(motionCue(initial, chosen)).toBe('land');
+    expect(motionCue(rolling, chosen)).toBe('land');
+    expect(motionCue(chosen, chosen)).toBeNull();
+  });
+
+  it('途中の駅の反復を抑え、到着・スキップ・演出なしで停止音は1回だけ', () => {
+    expect(motionCue(chosen, moving)).toBe('depart');
+    const steps = Array.from({ length: 7 }, (_, step) => ({ ...moving, step }));
+    expect(steps.slice(1).map((next, i) => motionCue(steps[i], next))).toEqual([
+      null,
+      'rail',
+      null,
+      'rail',
+      null,
+      'arrive',
+    ]);
+    expect(motionCue(steps[6], arrived)).toBeNull();
+    expect(motionCue(steps[1], arrived)).toBe('arrive');
+    expect(motionCue(chosen, arrived)).toBe('arrive');
+    expect(motionCue(moving, initial)).toBe('stop');
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('ブラウザの音声再生', () => {
+  it('到着と優勝に異なる長さの余韻を持たせ、どの音も無音・振幅超過がない', () => {
+    const effects: Effect[] = [
+      'select',
+      'roll',
+      'land',
+      'depart',
+      'rail',
+      'arrive',
+      'purchase',
+      'item',
+      'reward',
+      'victory',
+      'gain',
+      'loss',
+      'warning',
+      'news',
+    ];
+    const context = {
+      createBuffer(_channels: number, length: number, rate: number) {
+        const samples = new Float32Array(length);
+        return {
+          duration: length / rate,
+          copyToChannel: (data: Float32Array) => samples.set(data),
+          getChannelData: () => samples,
+        };
+      },
+    };
+    for (const effect of effects) {
+      const buffer = createEffect(context as unknown as AudioContext, effect);
+      const peak = buffer
+        .getChannelData(0)
+        .reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+      expect(buffer.duration).toBeLessThanOrEqual(effect === 'victory' ? 2 : 1);
+      if (effect === 'reward') expect(buffer.duration).toBeGreaterThan(0.85);
+      if (effect === 'victory') expect(buffer.duration).toBeGreaterThan(1.7);
+      expect(peak).toBeGreaterThan(0.01);
+      expect(peak).toBeLessThan(1);
+    }
+  });
+
+  it('保存値を検査し、保存が禁止されても操作を続けられる', () => {
+    const base = readSoundSettings();
+    const localStorage = {
+      getItem: vi.fn(() => '{"effects":200,"music":13,"effectsMuted":true}'),
+      setItem: vi.fn(),
+    };
+    vi.stubGlobal('window', { localStorage });
+    const saved = readSoundSettings();
+    expect(saved).toEqual({ ...base, effectsMuted: true, music: 13 });
+    saveSoundSettings(saved);
+    expect(localStorage.setItem).toHaveBeenCalledWith(expect.any(String), JSON.stringify(saved));
+    localStorage.getItem.mockReturnValue('broken');
+    expect(readSoundSettings()).toEqual(base);
+    localStorage.setItem.mockImplementation(() => {
+      throw new Error('disabled');
+    });
+    expect(() => saveSoundSettings(base)).not.toThrow();
+  });
+
+  it('再生不可でも操作でき、開始待ちの音を後から流さない', () => {
+    vi.stubGlobal('document', { hidden: false });
+    const player = new SoundPlayer(readSoundSettings());
+    expect(() => player.unlock()).not.toThrow();
+    const resume = vi.fn().mockRejectedValue(new Error('blocked'));
+    const render = vi.fn();
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        state = 'suspended';
+        resume = resume;
+        createGain() {
+          return { gain: { value: 1 }, connect: vi.fn() };
+        }
+        createBuffer = render;
+      },
+    );
+    player.unlock();
+    player.play('roll', 'motion');
+    expect(resume).toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it('同じ系統は置換し、効果音とBGMを個別に調整して画面を閉じたとき解放する', () => {
+    const sources: { stop: ReturnType<typeof vi.fn>; loop: boolean }[] = [];
+    const close = vi.fn().mockResolvedValue(undefined);
+    const volumes: { value: number }[] = [];
+    vi.stubGlobal('document', { hidden: false });
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        state = 'running';
+        close = close;
+        createGain() {
+          const gain = { value: 1 };
+          volumes.push(gain);
+          return { context: this, gain, connect: vi.fn() };
+        }
+        createBuffer() {
+          return { copyToChannel: vi.fn() };
+        }
+        createBufferSource() {
+          const source = {
+            loop: false,
+            start: vi.fn(),
+            stop: vi.fn(),
+            connect: vi.fn(),
+            disconnect: vi.fn(),
+          };
+          sources.push(source);
+          return source;
+        }
+      },
+    );
+    const settings = readSoundSettings();
+    const player = new SoundPlayer(settings);
+    player.play('select', 'selection');
+    player.setMusic({} as AudioBuffer);
+    expect(sources).toHaveLength(0);
+    player.unlock();
+    player.unlock();
+    expect(sources[0].loop).toBe(true);
+    player.play('roll', 'motion');
+    player.play('land', 'motion');
+    player.play('item', 'result');
+    player.play('reward', 'result');
+    player.play('gain', 'result');
+    expect(sources).toHaveLength(6);
+    expect(sources[1].stop).toHaveBeenCalledOnce();
+    expect(sources[2].stop).not.toHaveBeenCalled();
+    expect(sources[3].stop).toHaveBeenCalledOnce();
+    expect(sources[4].stop).not.toHaveBeenCalled();
+    player.configure({ ...settings, effectsMuted: true, music: 17 });
+    expect(volumes.map((g) => g.value)).toEqual([0, 0.17]);
+    expect(sources[2].stop).toHaveBeenCalledOnce();
+    expect(sources[4].stop).toHaveBeenCalledOnce();
+    expect(sources[5].stop).toHaveBeenCalledOnce();
+    expect(sources[0].stop).not.toHaveBeenCalled();
+    player.play('roll', 'motion');
+    expect(sources).toHaveLength(6);
+    player.configure({ ...settings, musicMuted: true });
+    expect(volumes.map((g) => g.value)).toEqual([settings.effects / 100, 0]);
+    player.play('depart', 'motion');
+    player.stopAll();
+    expect(sources[6].stop).toHaveBeenCalledOnce();
+    expect(sources[0].stop).toHaveBeenCalledOnce();
+    vi.stubGlobal('document', { hidden: true });
+    player.play('rail', 'motion');
+    player.unlock();
+    expect(sources).toHaveLength(7);
+    player.dispose();
+    expect(sources[0].stop).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
+});
