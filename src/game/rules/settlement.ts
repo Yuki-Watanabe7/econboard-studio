@@ -105,19 +105,42 @@ export function buildFinalRanking(state: GameState): FinalRankingEntry[] {
 }
 
 /**
- * ゲーム終了処理。破産で途中終了した場合は、残った未入金収益を清算する。
+ * 開始時は年目を0とする。入金額は清算直前の未入金収益から、清算処理と同じ丸めで記録する。
+ * 年度をまたぐときは価格改定・期限切れを反映した4月開始時の総資産で比較する。
+ */
+export function recordSettlement(next: GameState, before?: GameState, early = false): GameState {
+  const ranking = (next.gameOver ? next.finalRanking : buildFinalRanking(next)).map((entry) => {
+    const prior = before && findPlayer(before, entry.playerId);
+    const income = prior && !entry.bankrupt ? accruedIncome(prior) : 0;
+    return { ...entry, income };
+  });
+  const record = {
+    year: before?.currentYear ?? 0,
+    month: before?.currentMonth ?? next.currentMonth,
+    early,
+    ranking,
+  };
+  return { ...next, settlementHistory: [...next.settlementHistory, record] };
+}
+
+/**
+ * 破産で途中終了した場合は、残った未入金収益を清算する。
  * 総資産を再計算して最終順位を確定し、gameOver 状態にする。
  * 同額1位が複数いる場合は全員を勝者とする。
  */
 export function finalizeGame(state: GameState): GameState {
   if (state.gameOver) return state;
-  let next = state.players.some((p) => p.accruedIncomeTwelfths)
+  const settled = state.players.some((p) => p.accruedIncomeTwelfths)
     ? settleYear(state, true)
     : recalculateAllNetWorth(state);
-  const finalRanking = buildFinalRanking(next);
+  return finishGame(settled, state, true);
+}
+
+function finishGame(settled: GameState, before: GameState, early: boolean): GameState {
+  const finalRanking = buildFinalRanking(settled);
   const winnerPlayerIds = finalRanking.filter((e) => e.rank === 1).map((e) => e.playerId);
-  next = {
-    ...next,
+  const next: GameState = {
+    ...settled,
     gameOver: true,
     finalRanking,
     winnerPlayerIds,
@@ -130,7 +153,7 @@ export function finalizeGame(state: GameState): GameState {
   };
   const winnerNames = winnerPlayerIds.map((id) => findPlayer(next, id)?.name ?? id).join(' と ');
   return addLog(
-    next,
+    recordSettlement(next, before, early),
     'system',
     `ゲーム終了! 優勝は ${winnerNames}(総資産 ${finalRanking[0]?.netWorth.toLocaleString()}G)`,
     undefined,
@@ -150,13 +173,15 @@ export function finalizeGame(state: GameState): GameState {
 export function advanceMonth(state: GameState, random: () => number): GameState {
   if (state.gameOver) return state;
   let next = accrueMonthlyIncome(state);
-  if (state.currentMonth === SETTLEMENT_MONTH) {
-    next = settleYear(next);
-    if (state.currentYear >= state.gameLengthYears) return finalizeGame(next);
+  const closing = state.currentMonth === SETTLEMENT_MONTH ? next : null;
+  if (closing) {
+    next = settleYear(closing);
+    if (state.currentYear >= state.gameLengthYears) return finishGame(next, closing, false);
     next = fluctuatePropertyPrices(next, random);
   }
   const { year, month } = addMonths({ year: state.currentYear, month: state.currentMonth }, 1);
   next = settleMonth({ ...next, currentYear: year, currentMonth: month });
+  if (closing) next = recordSettlement(next, closing);
   return updateEconomicNews(next, random);
 }
 

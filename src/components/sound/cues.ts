@@ -1,5 +1,5 @@
 import type { GameState } from '../../game/types';
-import type { FeedPanel } from '../results/feed';
+import { awaitingVictory, type FeedPanel } from '../results/feed';
 import { reactionFor } from '../results/reaction';
 import type { ResultRow } from '../results/results';
 import { detectTravel } from '../turn/travel';
@@ -23,7 +23,8 @@ function resultEffect(row: ResultRow): Effect | null {
     case 'propertiesSold':
       return 'purchase';
     case 'propertyIncome':
-      return row.amounts.some(({ amount }) => amount > 0) ? 'gain' : 'news';
+      // 入金は振替なので、資産増加を示す音は使わない。
+      return 'news';
   }
   switch (reactionFor(row)?.expression) {
     case 'happy':
@@ -46,9 +47,7 @@ export function resultCue(previous: FeedPanel | undefined, panel: FeedPanel | un
   if (panel === previous) return null;
   if (!panel || (previous && panel.lastLogId < previous.lastLogId)) {
     // 「結果を見る」などで優勝の行を飛ばすと、帯が閉じた時点で初めて勝者が分かる。
-    return previous?.rows.slice(previous.shown).some((row) => row.kind === 'gameOver')
-      ? 'victory'
-      : null;
+    return awaitingVictory(previous) ? 'victory' : null;
   }
   const start = previous?.key === panel.key ? previous.shown : 0;
   const fresh = panel.rows.slice(start, panel.shown).map(resultEffect);
@@ -76,8 +75,7 @@ export interface SoundFrame {
 
 /** 最終決算の途中では勝者を先に知らせない。「結果を見る」で帯を閉じた場合も発表済み。 */
 export function musicScene({ shown, panel }: Pick<SoundFrame, 'shown' | 'panel'>) {
-  const pending = panel?.rows.slice(panel.shown).some((row) => row.kind === 'gameOver');
-  return shown.gameOver && !pending ? 'skyline' : 'city';
+  return shown.gameOver && !awaitingVictory(panel) ? 'skyline' : 'city';
 }
 
 export type MusicScene = ReturnType<typeof musicScene>;

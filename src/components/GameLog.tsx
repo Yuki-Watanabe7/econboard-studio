@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getGameScenario } from '../game/scenarios';
+import { SettlementHistory } from './results/Settlement';
 import { ResultCard } from './results/ResultFeed';
 import { buildResultRows, formatSignedMoney, isCashEventSettlement } from './results/results';
 import type { GameLogEntry, GameState } from '../game/types';
@@ -19,6 +20,8 @@ export function GameLog({ state, logs, maxEntries = 200 }: GameLogProps) {
   const context = { economicEvents, cashEvents, items: [] };
   const names = new Map(state.players.map((p) => [p.id, p.name]));
   const [limit, setLimit] = useState(maxEntries);
+  const pending = state.gameOver && !logs.some((entry) => entry.detail?.kind === 'gameOver');
+  const history = pending ? state.settlementHistory.slice(0, -1) : state.settlementHistory;
   const recent = [];
   let i = logs.length;
   while (i > 0 && recent.length < limit) {
@@ -34,6 +37,12 @@ export function GameLog({ state, logs, maxEntries = 200 }: GameLogProps) {
   }
   return (
     <section className="sheet-section">
+      {history.length > 1 && (
+        <details className="statement-log">
+          <summary>決算・総資産の推移</summary>
+          <SettlementHistory history={history} names={names} />
+        </details>
+      )}
       <ul className="game-log">
         {recent.map(({ entry, row }) => {
           if (row)

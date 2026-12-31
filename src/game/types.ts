@@ -407,7 +407,16 @@ export interface FinalRankingEntry {
   bankrupt: boolean;
 }
 
+/** 開始時と各決算直後の表示用記録。途中終了では当月分を含めない。 */
+export interface SettlementRecord {
+  year: number;
+  month: number;
+  early: boolean;
+  ranking: (FinalRankingEntry & { income: number })[];
+}
+
 export interface GameState {
+  settlementHistory: SettlementRecord[];
   scenarioId: string;
   players: Player[];
   currentPlayerId: PlayerId;

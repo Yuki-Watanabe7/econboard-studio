@@ -19,12 +19,15 @@ import { sampleCashEvents, sampleEvents, sampleItems } from '../../game/sampleDa
 import { DEFAULT_GAME_SETUP, toInitialStateOptions } from '../../game/setup';
 import type { GameState, PlayerId, RuleResult } from '../../game/types';
 import { giveProperty, setupState } from '../../game/__tests__/testUtils';
+import { growthRate } from '../results/growth';
+import { SettlementHistory } from '../results/Settlement';
 import { GameLog } from '../GameLog';
 import { GameHeader } from '../GameHeader';
 import { PlayerSummary } from '../PlayerSummary';
 import {
   MAX_PANELS,
   RESUME_MS,
+  awaitingVictory,
   advancePanels,
   dismissPanel,
   feedHighlights,
@@ -389,6 +392,16 @@ describe('結果の行(buildResultRows)', () => {
     expect(final[0].amounts).toEqual([{ playerId: '0', label: '入金', amount: 540 }]);
     expect(final[0].notes.join(' ')).toContain('総資産の変化');
     expect(final[0].notes.join(' ')).toContain('プレイヤー1 +45G');
+    const closing = final[0].settlement!;
+    expect(closing.previous.year).toBe(0);
+    expect(closing.current.ranking[0]).toMatchObject({ playerId: '0', income: 540 });
+    expect(closing.current.ranking[0].netWorth).toBe(lastYear.finalRanking[0].netWorth);
+    const scheduled = push([], final, 0);
+    expect(awaitingVictory(scheduled[0])).toBe(true);
+    expect(nextDue(scheduled)).toBe(full.staggerMs * 2);
+    expect(awaitingVictory(advancePanels(scheduled, full.staggerMs * 2, full)[0])).toBe(false);
+    expect(awaitingVictory(push([], final, 0, feedTiming('off'))[0])).toBe(false);
+    expect(awaitingVictory(revealPanels(scheduled, 1, full)[0])).toBe(false);
     expect(final[1].title).toBe('優勝 プレイヤー1');
     expect(reactionFor(final[1])?.expression).toBe('happy');
   });
@@ -550,6 +563,38 @@ function row(logId: number, fields: Partial<ResultRow> = {}): ResultRow {
     ...fields,
   };
 }
+
+describe('決算の比較', () => {
+  it('差額が0・比較元が0・少額・減少の場合を区別する', () => {
+    expect(growthRate(100, 100)).toBe('0%');
+    expect(growthRate(0, 500)).toBe('—');
+    expect(growthRate(10000, 10001)).toContain('未満');
+    expect(growthRate(100, 75)).toBe('−25.0%');
+    expect(growthRate(80, 100)).toBe('+25.0%');
+  });
+
+  it('収益の入金があっても総資産が減った場合はマイナス、同額なら同順位で示す', () => {
+    const initial = setupState(3);
+    const start = updatePlayer(initial, '1', (p) => ({
+      ...p,
+      cash: p.cash - 1000,
+      accruedIncomeTwelfths: 1200,
+    }));
+    const end = advanceMonth({ ...start, currentMonth: 3, gameLengthYears: 1 }, () => 0.5);
+    const html = renderToStaticMarkup(
+      createElement(SettlementHistory, {
+        history: end.settlementHistory,
+        names: new Map(end.players.map((p) => [p.id, p.name])),
+      }),
+    );
+    expect(html).toContain('−900G');
+    expect(html).toContain('−9.0%');
+    expect(html).toContain('100G');
+    expect(html.match(/同率1位/g)).toHaveLength(2);
+    expect(html).toContain('3位');
+    expect(html).toContain('↓2');
+  });
+});
 
 const full = feedTiming('full');
 

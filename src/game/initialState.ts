@@ -3,6 +3,7 @@ import type { GameState, ItemId, Player } from './types';
 import { DEFAULT_SCENARIO_ID, getScenario } from './scenarios';
 import { updateEconomicNews } from './rules/news';
 import { determineDestinationReward, selectDestinationStation } from './rules/destination';
+import { recordSettlement } from './rules/settlement';
 import { grantItem } from './rules/items';
 
 export const INITIAL_CASH = 10000;
@@ -109,6 +110,7 @@ export function createInitialState(
     gameOver: false,
     winnerPlayerIds: [],
     finalRanking: [],
+    settlementHistory: [],
   };
 
   for (const player of players) {
@@ -117,5 +119,5 @@ export function createInitialState(
     }
   }
 
-  return updateEconomicNews(state, random);
+  return updateEconomicNews(recordSettlement(state), random);
 }
