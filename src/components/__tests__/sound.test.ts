@@ -64,6 +64,16 @@ describe('結果の帯と効果音', () => {
     expect(resultCue(bonus, panel(row(6, { kind: 'propertiesSold' })))).toBe('purchase');
   });
 
+  it('収益を現金に移す決算は中立の通知音。連続した優勝発表と重ねない', () => {
+    const settlement = panel(
+      row(7, { kind: 'propertyIncome', amounts: [{ playerId: '0', amount: 1200, label: '入金' }] }),
+    );
+    const final = panel(...settlement.rows, row(8, { kind: 'gameOver' }));
+    expect(resultCue(undefined, settlement)).toBe('news');
+    expect(resultCue(settlement, final)).toBe('victory');
+    expect(resultCue(final, undefined)).toBeNull();
+  });
+
   it('優勝の発表で1回だけ鳴らし、決算・破産と一括表示しても優勝を優先する', () => {
     const final = panel(row(8, { kind: 'bankrupt' }), row(9, { kind: 'gameOver' }));
     const pending = { ...final, shown: 1 };

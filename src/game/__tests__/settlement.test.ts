@@ -8,7 +8,7 @@ import {
 } from '../rules/settlement';
 import { accruedIncome, applyEconomicEvent, calculatePropertyIncome } from '../rules/economy';
 import { acceptTradeOffer, createTradeOffer } from '../rules/trade';
-import { chargePlayer } from '../rules/bankruptcy';
+import { declareBankruptcy, chargePlayer } from '../rules/bankruptcy';
 import { buyProperty } from '../rules/property';
 import { updatePlayer } from '../rules/helpers';
 import { buildHoldings } from '../rules/holdings';
@@ -84,6 +84,48 @@ describe('月末の収益と年度末の入金', () => {
     expect(next.players[0].cash).toBe(INITIAL_CASH + 176);
     expect(next.finalRanking[0].netWorth).toBe(INITIAL_CASH + 900 + 176);
     expect(advanceMonth(next, rand)).toBe(next);
+  });
+});
+
+describe('決算履歴', () => {
+  it('価格改定後の年次順位と最終順位を記録する。入金済みの金額を翌期に持ち越さない', () => {
+    const start = giveProperty(setupState(), '1', BAKERY);
+    let state = { ...start, gameLengthYears: 2 };
+    for (let i = 0; i < 11; i++) state = advanceWithoutSurprises(state);
+    expect(state.settlementHistory).toHaveLength(1);
+    const april = advanceWithoutSurprises(state);
+    const [opening, first] = april.settlementHistory;
+    expect(opening.ranking.map((p) => p.rank)).toEqual([1, 1]);
+    expect(first.ranking).toEqual(
+      buildFinalRanking(april).map((entry) => ({
+        ...entry,
+        income: entry.playerId === '1' ? BAKERY_INCOME : 0,
+      })),
+    );
+    expect(first.ranking[0].netWorth).toBe(april.players[1].netWorth);
+    const saved = structuredClone(first);
+    let end = april;
+    for (let i = 0; i < 12; i++) end = advanceWithoutSurprises(end);
+    expect(end.settlementHistory).toHaveLength(3);
+    expect(end.settlementHistory[1]).toEqual(saved);
+    const last = end.settlementHistory[2];
+    expect(last).toMatchObject({ year: 2, month: 3, early: false });
+    expect(last.ranking).toMatchObject(end.finalRanking);
+    expect(last.ranking[0].income).toBe(end.players[1].cash - april.players[1].cash);
+    expect(advanceMonth(end, rand)).toBe(end);
+  });
+
+  it('3月の破産で途中終了したときも前月までの清算のみ。破産者は入金なし', () => {
+    const before = giveProperty(setupState(), '0', BAKERY);
+    let march = before;
+    for (let i = 0; i < 11; i++) march = advanceWithoutSurprises(march);
+    const result = declareBankruptcy(march, '1');
+    if (!result.ok) throw new Error(result.reason);
+    const last = result.state.settlementHistory.at(-1)!;
+    expect(last).toMatchObject({ year: 1, month: 3, early: true });
+    expect(last.ranking[0]).toMatchObject({ income: accruedIncome(march.players[0]), rank: 1 });
+    expect(last.ranking[1]).toMatchObject({ income: 0, bankrupt: true, rank: 2 });
+    expect(last.ranking[0].netWorth).toBe(march.players[0].netWorth);
   });
 });
 
@@ -196,6 +238,20 @@ describe.each([
     while (!state.gameOver) state = advanceWithoutSurprises(state, random);
     return state.players[0].netWorth;
   }
+
+  it('長期でも決算は年1件で増え、同じ操作・乱数で最終順位まで再現できる', () => {
+    const run = () => {
+      let state = purchase(createInitialState(4, { scenarioId, gameLengthYears: 10 }), stable);
+      for (let i = 0; i < 120; i++) state = advanceWithoutSurprises(state);
+      expect(state.gameOver).toBe(true);
+      expect(state.settlementHistory.map((s) => s.year)).toEqual(
+        Array.from({ length: 11 }, (_, i) => i),
+      );
+      expect(state.settlementHistory.at(-1)!.ranking).toMatchObject(state.finalRanking);
+      return state.settlementHistory;
+    };
+    expect(run()).toEqual(run());
+  });
 
   it('1年は安定型の収益率、3年は成長性と値動きの幅が投資額あたりの増加に効く', () => {
     function gain(id: string, years: number, draw = 0.5) {

@@ -62,7 +62,8 @@ export function useResultFeed(
         const now = performance.now();
         current = pushPanel(panels, { rows, changes, lastLogId: last }, now, timing);
         // 帯を指している間に来た結果は、すぐにすべて見せる(止めたまま次の目的地を隠し続けない)
-        if (paused) current = revealPanels(current, now, timing);
+        if (shown.gameOver) setPausedState(false);
+        else if (paused) current = revealPanels(current, now, timing);
         setPanels(current);
       }
     }
@@ -89,11 +90,13 @@ export function useResultFeed(
   const clear = useCallback(() => setPanels([]), []);
   const setPaused = useCallback(
     (next: boolean) => {
+      // 最終決算ではマウスの位置にかかわらず進め、帯のクリックで即発表する。
+      if (shown.gameOver) return;
       setPausedState(next);
       const now = performance.now();
       setPanels((p) => (next ? revealPanels(p, now, timing) : resumePanels(p, now)));
     },
-    [timing],
+    [timing, shown.gameOver],
   );
 
   return { panels: current, reveal, dismiss, clear, setPaused };

@@ -29,7 +29,13 @@ import { MapStage, type FocusRequest } from './MapStage';
 import { MovePanel } from './MovePanel';
 import { PlayerSummary } from './PlayerSummary';
 import { PropertyList } from './PropertyList';
-import { feedHighlights, feedTiming, heldDestination, revealedLogLimit } from './results/feed';
+import {
+  awaitingVictory,
+  feedHighlights,
+  feedTiming,
+  heldDestination,
+  revealedLogLimit,
+} from './results/feed';
 import { ResultFeed } from './results/ResultFeed';
 import { useResultFeed } from './results/useResultFeed';
 import { ShopPanel } from './ShopPanel';
@@ -160,6 +166,8 @@ export function GameBoard({
   );
   const feed = useResultFeed(shown, resultContext, feedTiming(motionLevel));
   const latestPanel = feed.panels[feed.panels.length - 1];
+  const announcing = shown.gameOver && !awaitingVictory(latestPanel);
+  const settling = latestPanel?.rows.some((row) => row.settlement);
   /** 次の目的地の行を見せるまでは、到着した駅を目的地として見せる */
   const previousDestinationId = heldDestination(feed.panels);
   const shownDestinationId = previousDestinationId ?? shown.currentDestinationStationId;
@@ -427,14 +435,15 @@ export function GameBoard({
           />
           <div className="board-notices">
             <ResultFeed
-              panels={feed.panels}
+              panels={announcing ? [] : feed.panels}
+              motion={motionLevel}
               players={shown.players}
               onReveal={feed.reveal}
               onDismiss={feed.dismiss}
               onPause={feed.setPaused}
               onOpenLog={() => setSideTab('log')}
             />
-            {banner.visible && phase === 'start' && currentPlayer && (
+            {!settling && banner.visible && phase === 'start' && currentPlayer && (
               <TurnBanner
                 playerId={currentPlayer.id}
                 playerName={currentPlayer.name}
@@ -452,8 +461,8 @@ export function GameBoard({
               scenarioName={scenario.name}
               session={session}
               skyline={appearance.skyline}
-              // 最後の決算・破産などの結果を帯で見せ終えてから開く(「結果を見る」ですぐにも開ける)
-              open={resultOpen && feed.panels.length === 0}
+              // 優勝の行と同時に開く。「結果を見る」で途中の行を飛ばせる。
+              open={resultOpen && announcing}
               onReplay={onReplay ?? onExitToSetup}
               onExitToSetup={onExitToSetup}
               onClose={() => setResultOpen(false)}

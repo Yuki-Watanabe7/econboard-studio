@@ -10,8 +10,11 @@ import { Icon } from '../Icon';
 import { visibleRows, type FeedPanel } from './feed';
 import { reactionFor } from './reaction';
 import { formatSignedMoney, type BalanceChange, type ResultArt, type ResultRow } from './results';
+import type { MotionLevel } from '../turn/motion';
+import { Statement } from './Settlement';
 
 interface ResultFeedProps {
+  motion?: MotionLevel;
   panels: FeedPanel[];
   players: Pick<Player, 'id' | 'name'>[];
   onReveal: (key: string) => void;
@@ -116,11 +119,20 @@ export function ResultCard({
       <div className="result-body">
         {!history && (
           <>
-            <span className="result-kicker">{row.kicker}</span>
-            <strong className="result-title">{row.title}</strong>
+            <span className="result-kicker">
+              {live && row.settlement
+                ? row.settlement.previous.year
+                  ? '前期との比較'
+                  : '開始時との比較'
+                : row.kicker}
+            </span>
+            <strong className="result-title">
+              {live && row.settlement ? row.kicker : row.title}
+            </strong>
           </>
         )}
-        {(history || row.art.type !== 'event') &&
+        {(!live || !row.settlement) &&
+          (history || row.art.type !== 'event') &&
           row.notes.map((note, i) => (
             <p key={i} className="result-note">
               {note}
@@ -147,7 +159,7 @@ export function ResultCard({
             ))}
           </ul>
         )}
-        {(row.amounts.length > 0 || row.holdings.length > 0) && (
+        {(!live || !row.settlement) && (row.amounts.length > 0 || row.holdings.length > 0) && (
           <ul className="result-chips" aria-label="誰に何が起きたか">
             {row.amounts.map((a, i) => (
               <PlayerChip key={`a${i}`} playerId={a.playerId} name={name(a.playerId)}>
@@ -189,6 +201,7 @@ export function ResultCard({
  * 帯を押すと残りの行をすぐに見せ、×で閉じる。指している間は消えない。操作の邪魔はしない(帯の外は押せる)。
  */
 export function ResultFeed({
+  motion = 'off',
   panels,
   players,
   onReveal,
@@ -202,7 +215,9 @@ export function ResultFeed({
       className="result-feed"
       aria-live="polite"
       aria-label="結果"
-      onPointerEnter={() => panels.length > 0 && onPause(true)}
+      onPointerEnter={(event) =>
+        event.pointerType !== 'touch' && panels.length > 0 && onPause(true)
+      }
       onPointerLeave={() => onPause(false)}
       onFocus={() => onPause(true)}
       onBlur={() => onPause(false)}
@@ -222,6 +237,14 @@ export function ResultFeed({
               {rows.map((row) => (
                 <li key={row.logId}>
                   <ResultCard row={row} names={names} compact={compact} />
+                  {!compact && row.settlement && (
+                    <Statement
+                      live
+                      {...row.settlement}
+                      names={names}
+                      motion={rest || panel.rows.length === 1 ? motion : 'off'}
+                    />
+                  )}
                 </li>
               ))}
             </ol>

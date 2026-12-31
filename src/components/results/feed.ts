@@ -69,6 +69,11 @@ function revealed(panel: FeedPanel, now: number, timing: FeedTiming): FeedPanel 
   };
 }
 
+// 決算は全員分を一覧できる時間を設ける。優勝発表後の待ち時間は置かない。
+function rowDelay(row: ResultRow, timing: FeedTiming) {
+  return row.settlement ? timing.staggerMs * 2 : timing.staggerMs;
+}
+
 /** 新しい操作の結果の帯を加える。前の帯は残りの行をすぐに見せ、MAX_PANELS 枚を超えたら古い帯から閉じる */
 export function pushPanel(
   panels: FeedPanel[],
@@ -90,11 +95,12 @@ export function pushPanel(
     shown,
     dueAt:
       shown < entry.rows.length
-        ? now + timing.staggerMs
+        ? now + rowDelay(first, timing)
         : now + (brief ? timing.holdMs * 0.75 : holdDuration(entry.rows.length, timing)),
     changes: entry.changes,
     lastLogId: entry.lastLogId,
   };
+  if (entry.rows.some((row) => row.settlement || row.kind === 'gameOver')) return [panel];
   const previous = panels.map((p) => revealed(p, now, timing));
   return [...previous, panel].slice(-MAX_PANELS);
 }
@@ -112,7 +118,7 @@ export function advancePanels(panels: FeedPanel[], now: number, timing: FeedTimi
         shown,
         dueAt:
           shown < current.rows.length
-            ? current.dueAt + timing.staggerMs
+            ? current.dueAt + rowDelay(current.rows[shown - 1], timing)
             : current.dueAt + holdDuration(current.rows.length, timing),
       };
     }
@@ -124,6 +130,11 @@ export function advancePanels(panels: FeedPanel[], now: number, timing: FeedTimi
     next.push(current);
   }
   return changed ? next : panels;
+}
+
+/* 最終決算・破産の発表後、優勝の行と同時に結果画面と音楽を切り替える。 */
+export function awaitingVictory(panel?: FeedPanel) {
+  return panel?.rows.slice(panel.shown).some((row) => row.kind === 'gameOver') ?? false;
 }
 
 /** 次の予定の時刻(帯がなければ null) */

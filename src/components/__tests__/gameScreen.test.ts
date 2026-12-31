@@ -82,6 +82,9 @@ describe('ゲーム画面のレイアウト', () => {
     expect(html).toContain('セットアップに戻る');
     expect(html).toContain('盤面を見る');
     expect(html).toContain('結果を見る');
+    expect(html).toContain('同率優勝');
+    expect(html).toContain('最終決算');
+    expect(html).toContain('決算の内訳・総資産の推移');
     expect(html).not.toContain('サイコロを振る');
   });
 });

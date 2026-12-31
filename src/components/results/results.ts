@@ -9,6 +9,7 @@ import type {
   GameState,
   ItemDefinition,
   PlayerId,
+  SettlementRecord,
   StationId,
   TradeOffer,
 } from '../../game/types';
@@ -89,6 +90,7 @@ export interface ResultRow {
   metrics?: string[];
   /** 目的地到着と、停止中でない相乗効果の段階上昇を強調する */
   milestone?: 'arrival' | 'expansion';
+  settlement?: { previous: SettlementRecord; current: SettlementRecord };
   amounts: ResultAmount[];
   holdings: ResultHolding[];
   /** 盤面で強調する駅(目的地の到着駅・次の目的地) */
@@ -672,9 +674,17 @@ export function buildResultRows(
         if (last?.kind === 'propertyIncome') {
           last.amounts.push(amount);
         } else {
+          const index = after.settlementHistory.findIndex((s) => s.year === detail.year);
           push(
             baseRow(log, detail.kind, {
               tone: 'settlement',
+              settlement:
+                index > 0
+                  ? {
+                      previous: after.settlementHistory[index - 1],
+                      current: after.settlementHistory[index],
+                    }
+                  : undefined,
               art: { type: 'icon', icon: 'coin' },
               kicker: detail.early ? '終了時決算' : `${detail.year}年目3月末の決算`,
               title: '月末ごとに確定した物件収益を現金化',
@@ -767,7 +777,8 @@ export function buildResultRows(
       const worthChanges = changes
         .filter((change) => row.amounts.some((a) => a.playerId === change.playerId))
         .map((change) => `${name(change.playerId)} ${formatSignedMoney(change.netWorth)}`);
-      if (worthChanges.length) row.notes.unshift(`総資産の変化 ${worthChanges.join(' / ')}`);
+      if (worthChanges.length)
+        row.notes.unshift(`決算処理による総資産の変化 ${worthChanges.join(' / ')}`);
       row.amounts = paid;
     }
   }
